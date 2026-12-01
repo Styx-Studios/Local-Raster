@@ -3274,7 +3274,7 @@ curves	Smooth	Jevn ut
 # Local Raster release checks.
 	Check for Updates…	Se etter oppdateringer…
 	Open the release page to choose an installer for your system.	Åpne utgivelsessiden for å velge et installasjonsprogram for systemet ditt.
-	Automatically Check for Updates	Se etter oppdateringer automatisk
+	Check for updates at startup	Se etter oppdateringer ved oppstart
 # Embedded Profile Mismatch: profile names beside the choices, Remember this choice
 	Use the embedded profile ({profile})	Bruk den innebygde profilen ({profile})
 	Convert to the working space ({profile})	Konverter til arbeidsfargerommet ({profile})

@@ -4220,7 +4220,7 @@ cameraRaw	Yellow	Sárga
 	Shadow Opacity	Árnyék fedettsége
 	Check for Updates…	Frissítések keresése…
 	Open the release page to choose an installer for your system.	Nyissa meg a kiadás oldalát, és válassza ki a rendszerének megfelelő telepítőt.
-	Automatically Check for Updates	Frissítések automatikus keresése
+	Check for updates at startup	Frissítések keresése indításkor
 	Use the embedded profile ({profile})	A beágyazott profil használata ({profile})
 	Convert to the working space ({profile})	Átalakítás a munkaszíntérbe ({profile})
 	Remember this choice for future images	A választás megjegyzése a későbbi képekhez

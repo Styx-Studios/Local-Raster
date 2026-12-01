@@ -3790,7 +3790,7 @@ curves	Smooth	Làm mượt
 	Shadow Tint	Sắc độ bóng tối
 	Check for Updates…	Kiểm tra bản cập nhật…
 	Open the release page to choose an installer for your system.	Mở trang phát hành để chọn bộ cài đặt cho hệ thống của bạn.
-	Automatically Check for Updates	Tự động kiểm tra bản cập nhật
+	Check for updates at startup	Kiểm tra bản cập nhật khi khởi động
 	Paints from the History panel's source state	Vẽ từ trạng thái nguồn của bảng Lịch sử
 	Sets the source for the history brush	Đặt nguồn cho cọ lịch sử
 	Highlight Mode	Chế độ vùng sáng

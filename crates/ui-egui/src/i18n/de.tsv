@@ -3337,7 +3337,7 @@ curves	Smooth	Glätten
 	Shadow Tint	Schattentönung
 	Check for Updates…	Nach Updates suchen…
 	Open the release page to choose an installer for your system.	Öffnen Sie die Versionsseite und wählen Sie ein Installationspaket für Ihr System.
-	Automatically Check for Updates	Automatisch nach Updates suchen
+	Check for updates at startup	Beim Start nach Updates suchen
 	Paints from the History panel's source state	Malt aus dem Quellzustand des Protokollbedienfelds
 	Sets the source for the history brush	Legt die Quelle für den Protokollpinsel fest
 	Highlight Mode	Lichtermodus
