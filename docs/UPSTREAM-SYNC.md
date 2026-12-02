@@ -22,6 +22,14 @@ Porta/rebrand da suíte Local: o main é nosso, o upstream é fonte de mudanças
 
 Bugfix e feature vão **direto na fonte única** — repo `Styx-Studios/local-libs` (crate `crates/update`) — e daí são replicados para os apps pelo script de sincronização (`sync.ps1 -Mode push`, guarda de hash ×10; a cópia vendored aqui é espelho). Nunca edite a cópia local diretamente: o próximo sync sobrescreve. Contribuições ao upstream só via **Issue/PR manual**, em inglês, quando o problema também existir lá - mesma política do `UPSTREAM-CONTRIBUTIONS.md` do local-office. O restante do `craft-libs` segue o fluxo normal deste documento.
 
+## winprint vendored
+
+`libs/winprint.rs` is `storytold/winprint.rs` at about `d1dc3c2` (the merge of #1, before the 2026-11 PDF-stream,
+job-resolution and ticket fixes), formatted with our rustfmt settings. `6758393` entered apart from that rev: the PDFium
+download's build-dependencies are optional behind the `pdfium` feature and `build.rs` is the upstream one. The app
+uses `winprint` through `craft-print` with `default-features = false`, so `reqwest`, `sigstore-*` and `aws-lc-sys`
+are not compiled; `deny.toml` bans `aws-lc-*` and `ring`.
+
 ## Registro de sync
 
 A base continua `fab871da`: só pontos escolhidos entram (skill `sync-upstream`), não um bump.
