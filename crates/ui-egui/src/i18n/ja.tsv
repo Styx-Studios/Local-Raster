@@ -3996,7 +3996,7 @@ curves	Smooth	スムーズ
 	Shadow Tint	シャドウの色かぶり補正
 	Check for Updates…	アップデートを確認…
 	Open the release page to choose an installer for your system.	リリースページでお使いのシステム用のインストーラーを選択してください。
-	Automatically Check for Updates	アップデートを自動的に確認
+	Check for updates at startup	起動時に更新を確認
 	Paints from the History panel's source state	ヒストリーパネルのソース状態からペイントします
 	Sets the source for the history brush	ヒストリーブラシのソースを設定します
 	Highlight Mode	ハイライトモード

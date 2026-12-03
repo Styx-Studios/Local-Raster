@@ -33,7 +33,7 @@ pub(super) fn humanize(key: &str) -> String {
         "exrAcesCg" => return "Open color-less EXR as ACEScg".into(),
         "darkTheme" => return "Dark Theme".into(),
         "lightTheme" => return "Light Theme".into(),
-        "automaticallyCheckUpdates" => return "Automatically Check for Updates".into(),
+        "automaticallyCheckUpdates" => return "Check for updates at startup".into(),
         _ => {}
     }
     // These controls appear only for WebP, so reuse the existing translated labels.

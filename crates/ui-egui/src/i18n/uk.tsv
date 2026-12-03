@@ -4023,7 +4023,7 @@ curves	Smooth	Згладити
 	Shadow Tint	Відтінок тіней
 	Check for Updates…	Перевірити оновлення…
 	Open the release page to choose an installer for your system.	Відкрийте сторінку випуску й виберіть інсталятор для своєї системи.
-	Automatically Check for Updates	Автоматично перевіряти оновлення
+	Check for updates at startup	Перевіряти оновлення під час запуску
 	Paints from the History panel's source state	Малює з вихідного стану панелі «Історія»
 	Sets the source for the history brush	Задає джерело для пензля історії
 	Highlight Mode	Режим світлих тонів

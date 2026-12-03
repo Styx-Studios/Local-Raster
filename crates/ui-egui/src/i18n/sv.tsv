@@ -3272,7 +3272,7 @@ curves	Smooth	Jämna ut
 # Local Raster release checks.
 	Check for Updates…	Sök efter uppdateringar…
 	Open the release page to choose an installer for your system.	Öppna versionssidan för att välja ett installationsprogram för ditt system.
-	Automatically Check for Updates	Sök efter uppdateringar automatiskt
+	Check for updates at startup	Sök efter uppdateringar vid start
 # Embedded Profile Mismatch: profile names beside the choices, Remember this choice
 	Use the embedded profile ({profile})	Använd den inbäddade profilen ({profile})
 	Convert to the working space ({profile})	Konvertera till arbetsfärgrymden ({profile})

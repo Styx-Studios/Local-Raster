@@ -3325,7 +3325,7 @@ curves	Smooth	تنعيم
 # Local Raster release checks.
 	Check for Updates…	التحقق من وجود تحديثات…
 	Open the release page to choose an installer for your system.	افتح صفحة الإصدار لاختيار برنامج التثبيت المناسب لنظامك.
-	Automatically Check for Updates	التحقق من وجود تحديثات تلقائيًا
+	Check for updates at startup	التحقق من وجود تحديثات عند بدء التشغيل
 # History panel › History Brush source (#2966)
 	Paints from the History panel's source state	يرسم من حالة المصدر في لوحة السجل
 	Sets the source for the history brush	يحدد مصدر فرشاة السجل

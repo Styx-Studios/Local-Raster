@@ -3329,7 +3329,7 @@ curves	Smooth	Lisser
 	Shadow Tint	Teinte des ombres
 	Check for Updates…	Rechercher des mises à jour…
 	Open the release page to choose an installer for your system.	Ouvrez la page de la version pour choisir un programme d’installation pour votre système.
-	Automatically Check for Updates	Rechercher automatiquement des mises à jour
+	Check for updates at startup	Rechercher les mises à jour au démarrage
 	Paints from the History panel's source state	Peint à partir de l'état source du panneau Historique
 	Sets the source for the history brush	Définit la source du pinceau d'historique
 	Highlight Mode	Mode des tons clairs

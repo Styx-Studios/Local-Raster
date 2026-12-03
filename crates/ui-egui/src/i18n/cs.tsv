@@ -3938,7 +3938,7 @@ navigator	Zoom	Zvětšení
 	Shadow Tint	Odstín stínů
 	Check for Updates…	Zkontrolovat aktualizace…
 	Open the release page to choose an installer for your system.	Otevřete stránku vydání a vyberte instalační program pro svůj systém.
-	Automatically Check for Updates	Automaticky kontrolovat aktualizace
+	Check for updates at startup	Kontrolovat aktualizace při spuštění
 	Paints from the History panel's source state	Maluje ze zdrojového stavu panelu Historie
 	Sets the source for the history brush	Nastaví zdroj pro štětec historie
 	Highlight Mode	Režim světel

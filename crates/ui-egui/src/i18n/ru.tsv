@@ -3310,7 +3310,7 @@ curves	Smooth	Сгладить
 	Shadow Opacity	Непрозрачность теней
 	Check for Updates…	Проверить обновления…
 	Open the release page to choose an installer for your system.	Откройте страницу выпуска и выберите установщик для своей системы.
-	Automatically Check for Updates	Автоматически проверять обновления
+	Check for updates at startup	Проверять обновления при запуске
 	Use the embedded profile ({profile})	Использовать встроенный профиль ({profile})
 	Convert to the working space ({profile})	Преобразовать в рабочее пространство ({profile})
 	Remember this choice for future images	Запомнить этот выбор для следующих изображений

@@ -3527,7 +3527,7 @@ curves	Smooth	매끄럽게
 	Shadow Tint	그림자 색조
 	Check for Updates…	업데이트 확인…
 	Open the release page to choose an installer for your system.	릴리스 페이지에서 시스템에 맞는 설치 프로그램을 선택하세요.
-	Automatically Check for Updates	자동으로 업데이트 확인
+	Check for updates at startup	시작 시 업데이트 확인
 	Paints from the History panel's source state	작업 내역 패널의 소스 상태에서 칠합니다
 	Sets the source for the history brush	작업 내역 브러시의 소스를 설정합니다
 	Highlight Mode	하이라이트 모드

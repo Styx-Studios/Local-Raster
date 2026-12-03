@@ -4028,7 +4028,7 @@ cameraData	Lens	Lens
 	Shadow Opacity	Gölge Opaklığı
 	Check for Updates…	Güncellemeleri Denetle…
 	Open the release page to choose an installer for your system.	Sisteminize uygun yükleyiciyi seçmek için sürüm sayfasını açın.
-	Automatically Check for Updates	Güncellemeleri Otomatik Denetle
+	Check for updates at startup	Başlangıçta güncellemeleri denetle
 	Use the embedded profile ({profile})	Gömülü profili kullanın ({profile})
 	Convert to the working space ({profile})	Çalışma alanına dönüştürün ({profile})
 	Remember this choice for future images	Bu seçimi sonraki görüntüler için hatırla

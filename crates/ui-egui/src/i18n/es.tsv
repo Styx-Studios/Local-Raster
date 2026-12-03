@@ -4233,7 +4233,7 @@ navigator	Zoom	Zoom
 	Shadow Tint	Tinte de sombras
 	Check for Updates…	Buscar actualizaciones…
 	Open the release page to choose an installer for your system.	Abra la página de la versión para elegir un instalador para su sistema.
-	Automatically Check for Updates	Buscar actualizaciones automáticamente
+	Check for updates at startup	Buscar actualizaciones al abrir
 	Paints from the History panel's source state	Pinta a partir del estado de origen del panel Historia
 	Sets the source for the history brush	Establece el origen del pincel de historia
 	Highlight Mode	Modo de luces

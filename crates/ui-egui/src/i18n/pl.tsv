@@ -3937,7 +3937,7 @@ curves	Smooth	Wygładź
 	Shadow Tint	Tinta cieni
 	Check for Updates…	Sprawdź aktualizacje…
 	Open the release page to choose an installer for your system.	Otwórz stronę wydania, aby wybrać instalator dla swojego systemu.
-	Automatically Check for Updates	Automatycznie sprawdzaj aktualizacje
+	Check for updates at startup	Sprawdzaj aktualizacje przy uruchomieniu
 	Paints from the History panel's source state	Maluje ze stanu źródłowego panelu Historia
 	Sets the source for the history brush	Ustawia źródło dla pędzla historii
 	Highlight Mode	Tryb świateł

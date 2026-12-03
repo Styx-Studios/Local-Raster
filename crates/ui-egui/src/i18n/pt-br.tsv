@@ -4120,7 +4120,7 @@ layerLabel	No Color	Sem cor
 	Shadow Tint	Matiz das sombras
 	Check for Updates…	Verificar atualizações…
 	Open the release page to choose an installer for your system.	Abra a página da versão para escolher um instalador para o seu sistema.
-	Automatically Check for Updates	Verificar atualizações automaticamente
+	Check for updates at startup	Verificar atualizações ao abrir
 	Paints from the History panel's source state	Pinta a partir do estado de origem do painel Histórico
 	Sets the source for the history brush	Define a origem do pincel do histórico
 	Highlight Mode	Modo de realces
