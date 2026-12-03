@@ -13,8 +13,8 @@ User-facing names say **Local Raster**. Files, binaries and ids stay lowercase (
 ## In-app update checks
 
 The native desktop app checks the public GitHub latest-release endpoint in a background
-thread once at launch, with no periodic checks or automatic retries. Preferences › General › Automatically
-Check for Updates disables the startup check; Help › Check for Updates runs one manually.
+thread once at launch, with no periodic checks or automatic retries. Preferences › General › Check for updates
+at startup disables the startup check; Help › Check for Updates runs one manually.
 Checks use a 15-second timeout and a 1 MiB response limit, need no GitHub token, and send
 no document or personal data. Network failures are quiet during automatic checks and visible
 in the manual check window. Concurrent requests share one check.
