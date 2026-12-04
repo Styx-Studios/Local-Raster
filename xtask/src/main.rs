@@ -60,7 +60,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("layers") => cmd_layers(),
         Some("test") => cmd_test().and_then(|()| cmd_doctest()),
-        Some("ci") => wix_check::run().and_then(|()| cmd_ci()),
+        Some("ci") => wix_check::around(cmd_ci),
         Some("wix") => wix_check::run(),
         Some("corpus") => corpus::cmd(&rest),
         Some("test-corpus") => corpus::test_cmd(&rest),
