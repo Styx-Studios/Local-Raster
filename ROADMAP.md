@@ -1,52 +1,52 @@
 # Local Raster roadmap
 
-**Stage: alpha** · os seis fluxos centrais do Photoshop (retocar, compor, recortar, desenhar,
-pintar, trocar PSD) funcionam ponta a ponta e salvam/reencontram o arquivo; quatro são parciais
-em profundidade, nenhum bloqueado.
+**Stage: alpha** · the six core Photoshop workflows (retouch, composite, cut out, draw, paint,
+exchange PSD) work end to end and save and reopen the file; four are partial in depth, none is
+blocked.
 
-Fork independente do photocraft (ArtCraft) na suíte Local do João. A régua é o Adobe Photoshop
-2026, medida pelos artefatos gerados `docs/scorecard.md` (`cargo xtask scorecard`) e
-`docs/parity-checklist.md` (`cargo xtask parity`); a arquitetura está em `docs/architecture.md`.
-Histórico e datas: git e release notes.
+Independent fork of photocraft (ArtCraft) in the Local suite. The yardstick is Adobe Photoshop
+2026, measured by the generated artifacts `docs/scorecard.md` (`cargo xtask scorecard`) and
+`docs/parity-checklist.md` (`cargo xtask parity`); the architecture is in `docs/architecture.md`.
+History and dates: git and the release notes.
 
-## Números (medição de 2026-10-10, versão 0.6.0 do fork)
+## Numbers (measured on 2026-10-10, fork version 0.6.0)
 
-| | Valor |
+| | Value |
 |---|---|
-| Amplitude de features | ~76% (menus 628/628, ferramentas 56/68, painéis 30/35, formatos 13+4 de 31) |
-| Pronto para trabalho real | ~45% (40–50%) |
-| Practitioner essencial | ~61% |
-| Budgets de performance | 3 de 25 (`docs/scorecard.md`, medido) |
+| Feature breadth | ~76% (menus 628/628, tools 56/68, panels 30/35, formats 13+4 of 31) |
+| Ready for real work | ~45% (40–50%) |
+| Essential practitioner features | ~61% |
+| Performance budgets | 3 of 25 (`docs/scorecard.md`, measured) |
 
-Beta pede ~75% pronto e nenhum buraco de PSD bloqueante.
+Beta needs ~75% ready and no blocking PSD gap.
 
-## Fila (o que falta, em ordem)
+## Queue (what is missing, in order)
 
-1. **PSD que o Photoshop confie:** Save As sem corrupção e reabertura no Photoshop; oracle floor
-   145 → 200+ de 258 (#1281, #2469).
-2. **Performance:** os 22 cenários fora do budget e o crash de GPU com 150 camadas
+1. **PSD that Photoshop trusts:** Save As without corruption and reopening in Photoshop; oracle floor
+   145 → 200+ of 258 (#1281, #2469).
+2. **Performance:** the 22 scenarios outside the budget and the GPU crash with 150 layers
    (`docs/scorecard.md`).
-3. **Backlog de bugs:** 953 issues abertas (2026-10-13) — as do fork continuam valendo.
-4. **Profundidade de pincel e transformação** (o "feel" das ferramentas).
-5. **As 12 ferramentas que faltam** na caixa (56 de 68).
-6. **Formatos pendentes:** JP2, DICOM, DPX, C2PA.
-7. **Pro parity:** print, HDR e timeline; CMYK/Lab/Indexed/Bitmap/Duotone, soft proofing,
-   Quick Mask, stack modes de smart object, artboards e layer comps são parciais.
-8. **Caneta nativa no Linux Wayland** (tablet-v2; hoje via Xwayland, #79). Windows (WM_POINTER),
-   macOS (AppKit) e X11 (XInput2) estão feitos.
-9. **ML:** backend não começado (Select Subject aprendido, recursos generativos); Photomerge
-   implementado, validação de qualidade no mundo real aberta.
-10. **Interface RTL:** painéis, diálogos, abas e canvas seguem LTR por ora; só o chrome da janela
-    espelha (crates/ui-egui/src/text/direction.rs).
+3. **Bug backlog:** 953 open issues (2026-10-13) — the fork's issues still count.
+4. **Brush and transform depth** (the "feel" of the tools).
+5. **The 12 missing tools** in the toolbox (56 of 68).
+6. **Pending formats:** JP2, DICOM, DPX, C2PA.
+7. **Pro parity:** print, HDR and timeline; CMYK/Lab/Indexed/Bitmap/Duotone, soft proofing,
+   Quick Mask, smart object stack modes, artboards and layer comps are partial.
+8. **Native pen input on Linux Wayland** (tablet-v2; today through Xwayland, #79). Windows (WM_POINTER),
+   macOS (AppKit) and X11 (XInput2) are done.
+9. **ML:** backend not started (learned Select Subject, generative features); Photomerge
+   implemented, real-world quality validation open.
+10. **RTL interface:** panels, dialogs, tabs and canvas stay LTR for now; only the window chrome
+    mirrors (crates/ui-egui/src/text/direction.rs).
 
-## Idiomas
+## Languages
 
-Interface: 25 catálogos em `crates/ui-egui/src/i18n/` (pt-br, zh-hans/zh-hant, es, fr, de, it, ja,
-ko, ar, ru, uk, cs, pl, el, nl, da, fi, nb, sv, tr, hu, id, vi, sr…). Mensagens da engine ainda
-em inglês.
+Interface: 25 catalogs in `crates/ui-egui/src/i18n/` (pt-br, zh-hans/zh-hant, es, fr, de, it, ja,
+ko, ar, ru, uk, cs, pl, el, nl, da, fi, nb, sv, tr, hu, id, vi, sr…). Engine messages are still
+in English.
 
-## Suíte
+## Suite
 
-Desde 2026-11 o app segue o padrão craft (guardas do kittest, diálogos na largura mínima,
-contraste AA no accent, craft-palette/update/icons); o que muda na casca vem do
-`C:\Dev\docs\planos\padrao-craft.md` (repo dev-notes).
+Since 2026-11 the app follows the craft standard (kittest guards, dialogs at the minimum width,
+AA contrast on the accent, craft-palette/update/icons); what changes in the shell comes from
+`docs/planos/padrao-craft.md` in the maintainer's dev-notes repository.
