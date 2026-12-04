@@ -1,66 +1,96 @@
 # AGENTS.md — Local Raster
 
-Fork independente do photocraft (ArtCraft), rebrandado para a suíte Local do João.
-Rust puro + egui. Sem conta, sem telemetria, sem dependência de servidores de terceiros.
+Independent fork of photocraft (ArtCraft), rebranded for João's Local suite.
+Pure Rust + egui. No account, no telemetry, no dependency on third-party servers.
 
-## Regras
-- **Dependências:** toda dep que entra/sai/atualiza exige `Cargo.lock` commitado +
-  linha no inventário do repo `Styx-Studios/local-deps` (regra completa em
-  `local-deps/WORKFLOW.md`). PR sem isso não mergea.
-- **Sem fontes git:** nenhuma dependência pode apontar para `git+` (o CI valida).
-  Tudo vem do crates.io (pinado pelo lock) ou de `libs/` (vendored).
-- **Commits:** português, sem Co-Authored-By.
-- **Release:** tag `vX.Y.Z` → o Actions builda Windows + Linux e publica. Mínimo local.
-- **Disco:** no workspace do João vale a política de `target/` do dev-notes (`MEMORY.md` §4 — limpa o que
-  está frio ou feito, mantém durante iteração ativa); fora dele, `cargo clean` ao terminar. Builds pesados são do CI.
+## How work reaches `main` (common to every Local app)
 
-## Estrutura
-- `crates/` — engine e módulos (`localraster-*`), em camadas L0–L6 (`cargo xtask layers`)
-- `apps/localraster` — app desktop + control channel; `apps/localraster-cli` — CLI/MCP
-- `libs/` — forks vendored: `craft-libs`, `egui`, `winit`, `winprint.rs`
-- `packaging/` — Windows (WiX/MSI), Linux (AppImage/deb/rpm/tar FHS com `install.sh`), Arch (PKGBUILD), macOS, FreeBSD
-- `book/` — o livro de documentação (mdBook); `docs/` — arquitetura, formatos, release e notas de design (scorecard e checklist de menu são gerados pelo xtask)
-- `scripts/check-mirror.sh` — confere as crates e os assets (`craft-fonts`) espelhados do `local-libs` contra a fonte (CI e `xtask ci`)
-- `xtask/` — tarefas de build/CI (`cargo xtask ci`, `layers`, `parity`, `scorecard`)
+This repository is one of the Local apps. The suite-wide rules live in the maintainer's private
+`dev-notes` repository (`AGENTS.md`, `MEMORY.md`, `docs/git-protocol.md`, `docs/planos/padrao-craft.md`).
+**If you are an agent and that repository is not on this machine, stop and ask the maintainer before
+changing anything:** the rules below are the summary, not the whole.
 
-## Renome (Local Paint → Local Raster)
-O app se chamava Local Paint (marca colidia com o Microsoft Paint). A identidade nova (`localraster`) vale em
-tudo; o nome velho só sobrevive onde quebraria instalação ou arquivo existente:
-- **Pastas do usuário**: `apps/localraster/src/legacy_dirs.rs` move `LocalPaint`/`localpaint` (config, estado, recovery,
-  `LocalPaintData` do portátil) para o nome novo na primeira abertura, uma vez, sem sobrescrever.
-- **Variáveis de ambiente**: `LOCALPAINT_*` ainda vale quando a `LOCALRASTER_*` não está definida
-  (`crates/engine/src/legacy_env.rs`; clap passa por `blank_env_is_unset`). Variáveis só de teste, bench e
-  build de CI não têm fallback.
-- **Atualizador**: `suite::LOCALRASTER` carrega os ids/nomes/repo antigos (`former_*`); `LOCALPAINT` é alias obsoleto.
-- **Windows**: UpgradeCode e GUIDs de componente do MSI ficam; o MSI novo faz major upgrade do antigo.
-- **Linux**: deb/rpm/Arch declaram `replaces`/`conflicts`/`provides` de `localpaint` (e `com.localpaint.app`).
-- **Dados em disco que ficam com o nome velho** (formato/interoperabilidade, não marca): chave `localpaintDroplet`
-  dos `.pcdroplet`, `localpaint-presets` e `localpaint-brush-group` dos presets, valor `localpaintManages` de
-  `colorHandling` (o engine aceita também `localrasterManages`), as chaves `Id::unique("localpaint-…")` do egui
-  (o estado de painéis/docking persistido em `ui.ron` é indexado por elas) e o URI MCP `localpaint://` (aceito como alias).
+- **Never in the main checkout.** Work in a worktree `<root>/worktree-claude/<repo>-<topic>` on a
+  branch `claude/<topic>`, created from an up-to-date `origin/main`; push the branch. The main
+  checkout stays clean on `main`. Nothing is committed directly to `main`.
+- **Commits:** in Portuguese, one intent per commit, no `Co-Authored-By`. Everything published in the
+  repository (README, ROADMAP, docs, code comments, this file) is in English.
+- **Local gate before every push:** `cargo xtask ci` (format, clippy with `-D warnings`, build, unit
+  and kittest tests, the app's own checks, `cargo deny`, the `local-libs` mirror check). Never
+  `cargo fmt --all`: it reformats the vendored code in `libs/`. Changed `packaging/`? The gate still
+  runs: tests read the `.wxs`, `.desktop` and metainfo files.
+- **Release only through `release.sh`** (`Styx-Studios-Crates/scripts/release.sh <app> <branch> <X.Y.Z>`
+  in `dev-notes`): it merges the green branch, bumps the version, waits for CI on `main` and pushes
+  the tag; GitHub Actions builds and publishes. Never create a tag or a release by hand.
+- **Delivery standard** for code and UI:
+  - a clean-context review of each unit before the next one;
+  - a test that fails without the change for every bug, and a test for every new function;
+    `cargo test` never reads or writes the user's real settings, files or AI connections;
+  - UI: a visual pass in light and dark, at the window's minimum width and at about 1100 px, using
+    mouse **and** keyboard;
+  - accessibility: every new or touched control has a name, the right role and works from the
+    keyboard (visible focus, Tab order, Enter/Space, Esc), with an automatic kittest check on the
+    AccessKit tree;
+  - docs that the change made false (README, ROADMAP, this file) fixed in the same change.
+- **Dependencies:** every added, removed or updated dependency needs the committed `Cargo.lock` and a
+  line in the `Styx-Studios/local-deps` inventory. No git dependencies.
+- **Shared crates** (`craft-update`, `craft-mcp`, `craft-ai-ui`, `craft-icons`, `craft-palette`,
+  `local-ai`, fonts): the copies under `libs/` are mirrors of `Styx-Studios/local-libs` and
+  `Styx-Studios/local-ai`. Change them at the source and sync; `scripts/check-mirror.sh` fails otherwise.
+- **Secrets:** never read, copy or print keys, keystores, passphrases or `.env` files.
+
+## Rules
+- **No git sources:** no dependency may point to `git+` (CI checks this).
+  Everything comes from crates.io (pinned by the lock) or from `libs/` (vendored).
+- **Disk:** on the maintainer's workstation the `target/` policy of `dev-notes` (`MEMORY.md` §4) applies; elsewhere, `cargo clean` when done.
+
+## Structure
+- `crates/` — engine and modules (`localraster-*`), in layers L0–L6 (`cargo xtask layers`)
+- `apps/localraster` — desktop app + control channel; `apps/localraster-cli` — CLI/MCP
+- `libs/` — vendored forks: `craft-libs`, `egui`, `winit`, `winprint.rs`
+- `packaging/` — Windows (WiX/MSI), Linux (AppImage/deb/rpm/FHS tar with `install.sh`), Arch (PKGBUILD), macOS, FreeBSD
+- `book/` — the documentation book (mdBook); `docs/` — architecture, formats, release and design notes (the scorecard and the menu checklist are generated by xtask)
+- `scripts/check-mirror.sh` — checks the crates and assets (`craft-fonts`) mirrored from `local-libs` against the source (CI and `xtask ci`)
+- `xtask/` — build/CI tasks (`cargo xtask ci`, `layers`, `parity`, `scorecard`)
+
+## Rename (Local Paint → Local Raster)
+The app used to be called Local Paint (the name clashed with Microsoft Paint). The new identity (`localraster`) applies
+everywhere; the old name only survives where removing it would break an existing installation or file:
+- **User folders**: `apps/localraster/src/legacy_dirs.rs` moves `LocalPaint`/`localpaint` (config, state, recovery,
+  the portable `LocalPaintData`) to the new name on first launch, once, without overwriting.
+- **Environment variables**: `LOCALPAINT_*` still works when the `LOCALRASTER_*` one is not set
+  (`crates/engine/src/legacy_env.rs`; clap goes through `blank_env_is_unset`). Variables used only for tests, benches and
+  CI builds have no fallback.
+- **Updater**: `suite::LOCALRASTER` carries the old ids/names/repo (`former_*`); `LOCALPAINT` is an obsolete alias.
+- **Windows**: the MSI UpgradeCode and component GUIDs stay; the new MSI does a major upgrade of the old one.
+- **Linux**: deb/rpm/Arch declare `replaces`/`conflicts`/`provides` of `localpaint` (and `com.localpaint.app`).
+- **On-disk data that keeps the old name** (format/interoperability, not branding): the `localpaintDroplet` key
+  of `.pcdroplet` files, `localpaint-presets` and `localpaint-brush-group` in presets, the `localpaintManages` value of
+  `colorHandling` (the engine also accepts `localrasterManages`), the egui `Id::unique("localpaint-…")` keys
+  (the panel/docking state persisted in `ui.ron` is indexed by them) and the MCP URI `localpaint://` (accepted as an alias).
 
 ## Agent-native (MCP)
-O eixo mais completo da suíte: `crates/automation` (MCP headless + bridge com o token do control
-channel, workspace de capabilities), `localraster-cli mcp` (as roots `--automation-read-root` /
-`--automation-write-root` **negam por padrão**: sem root, aquela direção de acesso não existe),
-`serve` (JSON lines em stdio/TCP) e `run --script` (array JSON ou JSON Lines; passo é id,
-`[id, params]` ou `{"command", "params"}`). A crate compartilhada **`craft-mcp`**
-(`libs/craft-libs/crates/mcp`, fonte `local-libs`) entra no `mcp --connect` (alias de `--bridge`;
-porta nua = loopback; host público recusado). Docs: `book/src/automation/{cli,mcp,control-protocol}.md`.
+The most complete axis in the suite: `crates/automation` (headless MCP + bridge with the control
+channel token, capabilities workspace), `localraster-cli mcp` (the roots `--automation-read-root` /
+`--automation-write-root` **deny by default**: with no root, that direction of access does not exist),
+`serve` (JSON lines over stdio/TCP) and `run --script` (JSON array or JSON Lines; a step is an id,
+`[id, params]` or `{"command", "params"}`). The shared crate **`craft-mcp`**
+(`libs/craft-libs/crates/mcp`, source `local-libs`) is used by `mcp --connect` (alias of `--bridge`;
+bare port = loopback; public host refused). Docs: `book/src/automation/{cli,mcp,control-protocol}.md`.
 
 ## Build
 ```
 cargo build --locked          # debug
-cargo test --locked           # testes (as fontes vendored entram sempre: .cargo/config.toml, igual ao CI)
-cargo xtask ci                # o gate local: fmt, clippy, camadas, scorecard, testes, cargo-deny e espelhos do local-libs
+cargo test --locked           # tests (the vendored sources are always used: .cargo/config.toml, same as CI)
+cargo xtask ci                # the local gate: fmt, clippy, layers, scorecard, tests, cargo-deny and local-libs mirrors
 packaging/windows/package.ps1 # MSI + portable (Windows)
 packaging/linux/package.sh    # AppImage/deb/rpm/tar (Linux)
 ```
 
-Regras técnicas do código (never-crash, camadas, tudo é comando, testes):
+Technical code rules (never-crash, layers, everything is a command, tests):
 `docs/contributing.md`.
 
 
-## Upstream e a pasta `C:\Dev\storytold`
+## Upstream and the `C:\Dev\storytold` folder
 
-Menções a `storytold/*` em código, comentários, docs e atribuições (NOTICE/ATTRIBUTION) são referência histórica e obrigação de licença. **Nada** é lido de `C:\Dev\storytold` em build, teste ou release: tudo vem do próprio repo (crates.io pinado pelo lock + `libs/`/`vendor/` vendored + CI que busca craft-fonts/craft-i18n do GitHub). Essa pasta existe somente como referência local para a skill `sync-upstream`.
+Mentions of `storytold/*` in code, comments, docs and attributions (NOTICE/ATTRIBUTION) are historical reference and a license obligation. **Nothing** is read from `C:\Dev\storytold` in build, test or release: everything comes from the repo itself (crates.io pinned by the lock + vendored `libs/`/`vendor/` + CI that fetches craft-fonts/craft-i18n from GitHub). That folder exists only as a local reference for the `sync-upstream` skill.
