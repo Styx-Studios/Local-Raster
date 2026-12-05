@@ -1,7 +1,8 @@
 # Differences from the local-app-template workflows (ci.yml, release.yml) that this app keeps on purpose.
 # Checked by check-workflows.py (dev-notes, Styx-Studios-Crates/scripts): any other difference is an error.
 # Change a workflow -> run `check-workflows.py --write <app>` and give every new block its reason.
-# "subst" lines rename the template's placeholders; each "@@ file | reason" block is one diff hunk
+# "subst" lines rename the template's placeholders; "extra path | reason" lists the workflows and composite
+# actions the template does not have; each "@@ file | reason" block is one diff hunk
 # ("-" template, "+" this app, " " context).
 
 subst com.localapp.app => com.localraster.app
@@ -9,10 +10,10 @@ subst localapp => localraster
 subst LOCALAPP => LOCALRASTER
 subst Local App => Local Raster
 
-@@ ci.yml | Check runs up to ~105 min on Windows (tests); see the P5 measurement
+@@ ci.yml | Check runs ~60 min on Windows with a warm cache (tests through nextest, ~48 min of it); room for a cold cache
      runs-on: ${{ matrix.os }}
 -    timeout-minutes: 60
-+    timeout-minutes: 160
++    timeout-minutes: 120
      steps:
 
 @@ ci.yml | this app's Linux deps (GTK for rfd's dialogs)
@@ -32,9 +33,18 @@ subst Local App => Local Raster
 +          components: rustfmt
        # Only main saves the cache; branches and PRs read main's (they do not fill the 10 GB quota with
 
-@@ ci.yml | upstream-derived gates: nightly rustfmt over workspace members, clippy over default members, tests run on Windows too with printing disabled (no spooler hangs)
+@@ ci.yml | upstream-derived gates: nightly rustfmt over workspace members, clippy over default members, tests run on Windows too with printing disabled (no spooler hangs); P5 (faster CI): no debug info in the workspace crates on Windows, tests through nextest (parallel across test binaries) and doctests in a step of their own
            save-if: ${{ github.ref == 'refs/heads/main' }}
 -      - name: Formatting (workspace members only - libs/ and assets/craft-fonts keep their upstream style)
++      # The workspace crates build without debug info on Windows: linking the test binaries with line
++      # tables (and writing their PDBs) is a large share of the test build there. A panic still names
++      # its file and line, and a backtrace still names functions; local builds keep Cargo.toml's line
++      # tables. Set after rust-cache on purpose: dependencies already build without debug info
++      # ([profile.dev.package."*"]), so the cache stays valid and keeps the key main saved.
++      - name: No debug info in the workspace crates (Windows)
++        if: runner.os == 'Windows'
++        shell: pwsh
++        run: echo "CARGO_PROFILE_DEV_DEBUG=0" >> $env:GITHUB_ENV
 +      - name: Formatação (nightly; só o nosso código — libs/ e assets/craft-fonts mantêm o estilo de origem)
          shell: bash
 -        run: cargo xtask fmt
@@ -58,8 +68,21 @@ subst Local App => Local Raster
 -          cargo xtask layers
 -      - name: Tests (Linux)
 -        if: runner.os == 'Linux'
-+      - name: Testes
-+        env:
+-        run: cargo test --locked
+-      # The window does not open on the runner (no GPU); the target builds, and the icon/VERSIONINFO is required
+-      # in the release, so it is required here too.
+-      - name: Tests build (Windows)
+-        if: runner.os == 'Windows'
++      - uses: taiki-e/install-action@<ref>
++        with:
++          tool: cargo-nextest@0.9.150
++      # nextest runs every test in its own process, in parallel across the test binaries (cargo test
++      # runs one binary at a time); the `ci` profile is in .config/nextest.toml. Same packages and
++      # targets as `cargo test --locked`; the doctests, which nextest does not run, come next.
++      - name: Tests (nextest)
+         env:
+-          LOCALRASTER_REQUIRE_WINRES: 1
+-        run: cargo test --locked --no-run
 +          LOCALRASTER_REQUIRE_WINRES: ${{ runner.os == 'Windows' && '1' || '' }}
 +          # Hermetismo de impressão no CI (o upstream define o equivalente no CI deles):
 +          # sem isso, os testes de print tocam o spooler real do runner — hang de minutos
@@ -67,14 +90,13 @@ subst Local App => Local Raster
 +          # O código espera isso: print_cmds.rs "LOCALRASTER_NO_PRINT ... for a whole shell (CI)".
 +          LOCALRASTER_NO_PRINT: 1
 +          LPDEST: localraster-no-such-printer
-         run: cargo test --locked
--      # The window does not open on the runner (no GPU); the target builds, and the icon/VERSIONINFO is required
--      # in the release, so it is required here too.
--      - name: Tests build (Windows)
--        if: runner.os == 'Windows'
--        env:
--          LOCALRASTER_REQUIRE_WINRES: 1
--        run: cargo test --locked --no-run
++        run: cargo nextest run --locked --profile ci
++      - name: Doctests
++        env:
++          LOCALRASTER_REQUIRE_WINRES: ${{ runner.os == 'Windows' && '1' || '' }}
++          LOCALRASTER_NO_PRINT: 1
++          LPDEST: localraster-no-such-printer
++        run: cargo test --locked --doc
  
 
 @@ release.yml | also ships the command-line tool

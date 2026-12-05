@@ -23,7 +23,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 160
+    timeout-minutes: 120
     steps:
       # Real-time antivirus scans every .rlib/.o rustc writes: on an ephemeral runner it only costs time.
       - name: Defender without real-time scanning (Windows)
@@ -60,6 +60,15 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The workspace crates build without debug info on Windows: linking the test binaries with line
+      # tables (and writing their PDBs) is a large share of the test build there. A panic still names
+      # its file and line, and a backtrace still names functions; local builds keep Cargo.toml's line
+      # tables. Set after rust-cache on purpose: dependencies already build without debug info
+      # ([profile.dev.package."*"]), so the cache stays valid and keeps the key main saved.
+      - name: No debug info in the workspace crates (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: echo "CARGO_PROFILE_DEV_DEBUG=0" >> $env:GITHUB_ENV
       - name: Formatação (nightly; só o nosso código — libs/ e assets/craft-fonts mantêm o estilo de origem)
         shell: bash
         # Escopo = membros do workspace (o mesmo que o `cargo xtask ci` do upstream gateia).
@@ -75,7 +84,13 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Build --locked
         run: cargo build --locked
-      - name: Testes
+      - uses: taiki-e/install-action@b5eb9569a29786d1a546d194cfecdb4cb75a3814 # v2.90.14
+        with:
+          tool: cargo-nextest@0.9.150
+      # nextest runs every test in its own process, in parallel across the test binaries (cargo test
+      # runs one binary at a time); the `ci` profile is in .config/nextest.toml. Same packages and
+      # targets as `cargo test --locked`; the doctests, which nextest does not run, come next.
+      - name: Tests (nextest)
         env:
           LOCALRASTER_REQUIRE_WINRES: ${{ runner.os == 'Windows' && '1' || '' }}
           # Hermetismo de impressão no CI (o upstream define o equivalente no CI deles):
@@ -84,7 +99,13 @@ jobs:
           # O código espera isso: print_cmds.rs "LOCALRASTER_NO_PRINT ... for a whole shell (CI)".
           LOCALRASTER_NO_PRINT: 1
           LPDEST: localraster-no-such-printer
-        run: cargo test --locked
+        run: cargo nextest run --locked --profile ci
+      - name: Doctests
+        env:
+          LOCALRASTER_REQUIRE_WINRES: ${{ runner.os == 'Windows' && '1' || '' }}
+          LOCALRASTER_NO_PRINT: 1
+          LPDEST: localraster-no-such-printer
+        run: cargo test --locked --doc
 
   arch:
     name: Arch Linux (makepkg)
