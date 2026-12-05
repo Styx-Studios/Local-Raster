@@ -14,6 +14,7 @@ mod scorecard;
 mod sha256;
 mod stats;
 mod version;
+mod wix_check;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -24,6 +25,8 @@ usage: cargo xtask <command>
 commands:
   layers          enforce the crate dependency layering (docs/architecture.md §3)
   test            workspace tests (cargo nextest when installed, else cargo test), then doctests
+  wix             the Windows installer sources still build with WiX (local-libs wix-check;
+                  Windows only; also first in `ci`)
   ci              the CI gate: fmt --check, clippy -D warnings, layers, scorecard --check, tests, cargo-deny, local-libs mirrors
                   (nextest --profile ci), panic_hunt and doctests, with --locked --features heif
                   (stops at first failure), then the i18n-coverage report
@@ -57,7 +60,8 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("layers") => cmd_layers(),
         Some("test") => cmd_test().and_then(|()| cmd_doctest()),
-        Some("ci") => cmd_ci(),
+        Some("ci") => wix_check::around(cmd_ci),
+        Some("wix") => wix_check::run(),
         Some("corpus") => corpus::cmd(&rest),
         Some("test-corpus") => corpus::test_cmd(&rest),
         Some("stats") => stats::run(&root(), rest.contains(&"--exact")),
