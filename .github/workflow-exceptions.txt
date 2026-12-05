@@ -10,10 +10,10 @@ subst localapp => localraster
 subst LOCALAPP => LOCALRASTER
 subst Local App => Local Raster
 
-@@ ci.yml | Check runs up to ~105 min on Windows (tests); see the P5 measurement
+@@ ci.yml | Check runs ~60 min on Windows with a warm cache (tests through nextest, ~48 min of it); room for a cold cache
      runs-on: ${{ matrix.os }}
 -    timeout-minutes: 60
-+    timeout-minutes: 160
++    timeout-minutes: 120
      steps:
 
 @@ ci.yml | this app's Linux deps (GTK for rfd's dialogs)
