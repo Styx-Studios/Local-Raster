@@ -11,10 +11,10 @@ use std::ffi::OsString;
 use std::process::Command;
 use std::sync::Once;
 
-/// The `WGPU_BACKEND` the test steps add: `dx12` on Windows when the variable is unset (a blank
-/// value counts as set: wgpu treats it as the user's choice too).
+/// The `WGPU_BACKEND` the test steps add: `dx12` on Windows when the variable is unset or blank
+/// (wgpu reads a blank value as no backend at all, and every GPU test would skip).
 fn default_backend(windows: bool, current: Option<OsString>) -> Option<&'static str> {
-    (windows && current.is_none()).then_some("dx12")
+    (windows && current.is_none_or(|v| v.to_string_lossy().trim().is_empty())).then_some("dx12")
 }
 
 /// Adds the default `WGPU_BACKEND` to a test command, saying so once per xtask run.
@@ -23,7 +23,7 @@ pub fn apply(cmd: &mut Command) {
     static NOTE: Once = Once::new();
     NOTE.call_once(|| {
         eprintln!(
-            "note: WGPU_BACKEND is unset; running the tests with WGPU_BACKEND={backend} (the Intel Vulkan driver crashes test processes; set it to override)"
+            "note: WGPU_BACKEND is unset or blank; running the tests with WGPU_BACKEND={backend} (the Intel Vulkan driver crashes test processes; set it to override)"
         );
     });
     cmd.env("WGPU_BACKEND", backend);
@@ -41,7 +41,12 @@ mod tests {
     #[test]
     fn a_backend_already_chosen_is_kept() {
         assert_eq!(default_backend(true, Some("vulkan".into())), None);
-        assert_eq!(default_backend(true, Some("".into())), None);
+    }
+
+    #[test]
+    fn a_blank_backend_counts_as_unset() {
+        assert_eq!(default_backend(true, Some("".into())), Some("dx12"));
+        assert_eq!(default_backend(true, Some("  ".into())), Some("dx12"));
     }
 
     #[test]
