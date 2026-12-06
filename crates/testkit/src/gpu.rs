@@ -13,10 +13,11 @@
 //!
 //! Separately, the **Intel Vulkan driver** on Windows (`igvk64.dll`) crashes a process that so
 //! much as creates a wgpu instance with Vulkan in it (#4), even on one thread. The app leaves
-//! Vulkan out on Intel; tests use wgpu's defaults, so on such a machine run them with
-//! `WGPU_BACKEND=dx12`. Tests that build their own instance read it through
-//! `InstanceDescriptor::new_without_display_handle_from_env`; `wgpu::Instance::default()`
-//! ignores it.
+//! Vulkan out on Intel; tests use wgpu's defaults, which `WGPU_BACKEND` overrides, and on Windows
+//! `cargo xtask test` and `cargo xtask ci` set `WGPU_BACKEND=dx12` when it is unset (a bare
+//! `cargo test` on such a machine needs it set by hand). So a test that builds its own instance
+//! must read it, through `InstanceDescriptor::new_without_display_handle_from_env`:
+//! `wgpu::Instance::default()` ignores it.
 //!
 //! So every test that builds a GPU harness (or its own wgpu device) holds [`gpu_lock`] for its
 //! whole run, harness included. Under nextest each test is its own process and the lock costs

@@ -5,6 +5,7 @@
 
 mod corpus;
 mod corpus_pins;
+mod gpu_env;
 mod i18n_coverage;
 mod ico;
 mod layers;
@@ -177,6 +178,7 @@ fn nextest_available() -> bool {
 
 fn cmd_test() -> Result<(), String> {
     let mut c = cargo();
+    gpu_env::apply(&mut c);
     let tool = if nextest_available() {
         c.args(["nextest", "run"]);
         "nextest run"
@@ -198,6 +200,7 @@ const GATE_ARGS: [&str; 4] = ["--workspace", "--locked", "--features", "heif"];
 /// Rule 9) with the same packages, features and targets as the tests, so nothing rebuilds.
 fn cmd_gate_tests(panic_hunt: bool) -> Result<(), String> {
     let mut c = cargo();
+    gpu_env::apply(&mut c);
     if nextest_available() {
         c.args(["nextest", "run", "--profile", "ci"]).args(GATE_ARGS).args(&TEST_TARGETS[1..]);
         if panic_hunt {
@@ -218,6 +221,7 @@ fn cmd_gate_tests(panic_hunt: bool) -> Result<(), String> {
 /// nextest does not run doctests.
 fn cmd_doctest() -> Result<(), String> {
     let mut c = cargo();
+    gpu_env::apply(&mut c);
     c.args(["test", "--workspace", "--doc"]);
     run(c, "cargo test --workspace --doc")
 }
@@ -287,6 +291,7 @@ fn cmd_ci() -> Result<(), String> {
             "doctest",
             Box::new(|| {
                 let mut c = cargo();
+                gpu_env::apply(&mut c);
                 c.arg("test").args(GATE_ARGS).arg("--doc");
                 run(c, "cargo test --workspace --locked --features heif --doc")
             }),
