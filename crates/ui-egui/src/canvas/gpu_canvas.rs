@@ -214,6 +214,7 @@ impl GpuCanvas {
         let info = rs.adapter.get_info();
         res.separate_mip_targets =
             separate_mip_targets(info.backend, info.vendor, localraster_engine::legacy_env::var("LOCALRASTER_SEPARATE_MIPS").ok().as_deref());
+        res.prime = localraster_gpu::copies::Primer::new(localraster_gpu::copies::enabled_from_env(&info));
         let vram = video_memory(&info);
         res.canvas_budget.store(canvas_budget(physical_memory(), vram), Ordering::Relaxed);
         let budget = res.canvas_budget.clone();

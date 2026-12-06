@@ -59,10 +59,22 @@ fn canvas_mips_preserve_opaque_pixels_and_partial_updates() {
     };
     eprintln!("mip readback adapter: {:?}", rs.adapter.get_info());
     let gpu = GpuCanvas::new(&rs);
-    // Both mip paths: straight into the level, and the DX12 scratch-texture workaround.
-    for separate in [false, true] {
-        gpu.rs.renderer.write().callback_resources.get_mut::<Resources>().unwrap().separate_mip_targets = separate;
+    // Both mip paths: straight into the level, and the DX12 scratch-texture workaround, whose
+    // copies back into the chain are primed or not (`localraster_gpu::copies`).
+    for (separate, prime) in [(false, false), (true, false), (true, true)] {
+        {
+            let mut renderer = gpu.rs.renderer.write();
+            let res = renderer.callback_resources.get_mut::<Resources>().unwrap();
+            res.separate_mip_targets = separate;
+            res.prime = localraster_gpu::copies::Primer::new(prime);
+        }
         check_mips(&gpu);
+        let primed = gpu.rs.renderer.read().callback_resources.get::<Resources>().unwrap().prime.primed();
+        if prime {
+            assert!(primed > 0, "a full rebuild copies whole levels back");
+        } else {
+            assert_eq!(primed, 0, "separate {separate}");
+        }
     }
     // On the same device (see the top of the file).
     canvas_textures_the_gpu_refuses_leave_it_working(&gpu);

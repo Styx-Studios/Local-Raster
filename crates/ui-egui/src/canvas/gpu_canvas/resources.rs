@@ -22,6 +22,9 @@ pub(super) struct Resources {
     /// Build each mip level in a scratch texture and copy it back instead of rendering into
     /// the level directly (see [`separate_mip_targets`]).
     pub(super) separate_mip_targets: bool,
+    /// Primes the copy of a scratch level back into the mip chain on adapters that lose part of
+    /// a whole copy into a fresh subresource (`localraster_gpu::copies`).
+    pub(super) prime: localraster_gpu::copies::Primer,
     /// The wgpu layer compositor (created on first use).
     pub(super) compositor: Option<localraster_gpu::Compositor>,
     /// Why the wgpu compositor couldn't be created (then the CPU compositor is used).
@@ -358,6 +361,7 @@ impl Resources {
             views: HashMap::new(),
             out_linear: target.is_srgb(),
             separate_mip_targets: false,
+            prime: localraster_gpu::copies::Primer::new(false),
             compositor: None,
             compositor_failed: None,
             health: localraster_gpu::DeviceHealth::new(),

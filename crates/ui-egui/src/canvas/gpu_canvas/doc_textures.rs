@@ -193,7 +193,10 @@ impl DocTextures {
                 drop(pass);
                 if let Some((scratch, _)) = &scratch {
                     let origin = wgpu::Origin3d { x: x0, y: y0, z: 0 };
-                    encoder.copy_texture_to_texture(
+                    // With full damage this covers the whole level: its first write, primed on the
+                    // adapters that need it (`localraster_gpu::copies`).
+                    res.prime.copy(
+                        &mut encoder,
                         wgpu::TexelCopyTextureInfo { texture: scratch, mip_level: 0, origin, aspect: wgpu::TextureAspect::All },
                         wgpu::TexelCopyTextureInfo { texture: &t.texture, mip_level: level as u32, origin, aspect: wgpu::TextureAspect::All },
                         wgpu::Extent3d { width: x1 - x0, height: y1 - y0, depth_or_array_layers: 1 },
