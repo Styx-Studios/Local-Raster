@@ -18,6 +18,7 @@ use std::collections::HashMap;
 use localraster_doc::{Document, Layer};
 use localraster_geom::Rect;
 
+use crate::copies;
 use crate::plan::Checkpoint;
 
 pub(crate) const MAX_BYTES: u64 = 512 << 20;
@@ -171,9 +172,11 @@ impl Prefix {
 
     /// Copies the cached pixels of `rect` into `dst` (its accumulator slot). Only whole-chunk
     /// and sub-rect copies out of the whole chunk; a partial hit is not pretended to be full.
-    pub(crate) fn copy_out(&self, encoder: &mut wgpu::CommandEncoder, rect: Rect, dst: &wgpu::Texture) -> bool {
+    /// `prime`: the adapter needs whole copies primed (`copies.rs`).
+    pub(crate) fn copy_out(&self, encoder: &mut wgpu::CommandEncoder, rect: Rect, dst: &wgpu::Texture, prime: bool) -> bool {
         let Some((chunk, (ox, oy))) = self.covered_by(rect) else { return false };
-        encoder.copy_texture_to_texture(
+        copies::copy(
+            encoder,
             wgpu::TexelCopyTextureInfo {
                 texture: &chunk.tex,
                 mip_level: 0,
@@ -182,6 +185,7 @@ impl Prefix {
             },
             wgpu::TexelCopyTextureInfo { texture: dst, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
             wgpu::Extent3d { width: rect.width(), height: rect.height(), depth_or_array_layers: 1 },
+            prime,
         );
         true
     }
@@ -189,8 +193,17 @@ impl Prefix {
     /// Merges the rendered `rect` (document coordinates) into its whole grid chunk, admitting
     /// the chunk while space remains. Replacing entries on every miss would make a full
     /// refresh larger than the cache evict its own next hits.
-    /// A chunk holding another (lower) checkpoint starts over with this capture.
-    pub(crate) fn capture(&mut self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, rect: Rect, src: &wgpu::Texture, checkpoint: Checkpoint) {
+    /// A chunk holding another (lower) checkpoint starts over with this capture. `prime`: as for
+    /// [`Prefix::copy_out`]; a whole-chunk capture is the first write of a new chunk texture.
+    pub(crate) fn capture(
+        &mut self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        rect: Rect,
+        src: &wgpu::Texture,
+        checkpoint: Checkpoint,
+        prime: bool,
+    ) {
         if rect.is_empty() {
             return;
         }
@@ -229,7 +242,8 @@ impl Prefix {
             return; // already cached from an earlier frame
         }
         let (ox, oy) = (rect.x0 - cell.x0, rect.y0 - cell.y0);
-        encoder.copy_texture_to_texture(
+        copies::copy(
+            encoder,
             wgpu::TexelCopyTextureInfo { texture: src, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
             wgpu::TexelCopyTextureInfo {
                 texture: &chunk.tex,
@@ -238,6 +252,7 @@ impl Prefix {
                 aspect: wgpu::TextureAspect::All,
             },
             wgpu::Extent3d { width: rect.width(), height: rect.height(), depth_or_array_layers: 1 },
+            prime,
         );
         chunk.covered.push(rect);
         if chunk.covered.iter().any(|c| c == &cell) {

@@ -1,6 +1,6 @@
 use super::batch::write_tile;
 use super::textures::{Resident, TexKind};
-use super::{Arc, F, HashMap, I, PixelFormat, Rect, SampleType, Surface, TILE_SIZE, Tile, TileCoord, U, fx};
+use super::{Arc, F, HashMap, I, PixelFormat, Rect, SampleType, Surface, TILE_SIZE, Tile, TileCoord, U, copies, fx};
 
 /// Distinct tiles converted per parallel batch: bounds the converted bytes held at once (64 tiles
 /// of a 16-bit page are 32 MiB).
@@ -10,7 +10,16 @@ pub(crate) const CONVERT_BATCH: usize = 64;
 /// staged. Several coordinates (a solid fill or a cleared area shares one tile) get one upload to
 /// a scratch tile and GPU copies from it: writing each one from the CPU sent 387 MB per refresh
 /// of a filled 50 MP 16-bit page (#1774).
-pub(crate) fn put_tiles(device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, r: &Resident, cs: &[TileCoord], bytes: &[u8]) -> u64 {
+/// `prime`: the adapter needs whole copies primed (`copies.rs`).
+pub(crate) fn put_tiles(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    encoder: &mut wgpu::CommandEncoder,
+    r: &Resident,
+    cs: &[TileCoord],
+    bytes: &[u8],
+    prime: bool,
+) -> u64 {
     if let [c] = cs
         && !r.ordered
     {
@@ -45,7 +54,8 @@ pub(crate) fn put_tiles(device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mu
     );
     for c in cs {
         let tr = c.rect();
-        encoder.copy_texture_to_texture(
+        copies::copy(
+            encoder,
             wgpu::TexelCopyTextureInfo { texture: &scratch, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
             wgpu::TexelCopyTextureInfo {
                 texture: &r.texture,
@@ -54,6 +64,7 @@ pub(crate) fn put_tiles(device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mu
                 aspect: wgpu::TextureAspect::All,
             },
             extent,
+            prime,
         );
     }
     bytes.len() as u64
@@ -62,8 +73,8 @@ pub(crate) fn put_tiles(device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mu
 /// Copy the texels `old` holds inside the region of its replacement `new` (same texel kind,
 /// format and default pixel; only the region moved) and carry over the tiles they show, so only
 /// tiles outside the overlap or changed since need uploading. Returns the kept (tile-aligned)
-/// rect; empty when nothing can be kept.
-pub(crate) fn keep_overlap(device: &wgpu::Device, queue: &wgpu::Queue, old: &Resident, new: &mut Resident) -> Rect {
+/// rect; empty when nothing can be kept. `prime`: as for [`put_tiles`].
+pub(crate) fn keep_overlap(device: &wgpu::Device, queue: &wgpu::Queue, old: &Resident, new: &mut Resident, prime: bool) -> Rect {
     let same = old.kind == new.kind && old.format == new.format && old.cmyk == new.cmyk && old.default_bits == new.default_bits;
     let k = old.region.intersect(&new.region);
     if !same || k.is_empty() {
@@ -73,7 +84,8 @@ pub(crate) fn keep_overlap(device: &wgpu::Device, queue: &wgpu::Queue, old: &Res
     // submit, before anything in the frame's encoder, so a copy recorded there would overwrite
     // the tiles written after it with the old texels.
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("pc_compose_keep") });
-    encoder.copy_texture_to_texture(
+    copies::copy(
+        &mut encoder,
         wgpu::TexelCopyTextureInfo {
             texture: &old.texture,
             mip_level: 0,
@@ -87,6 +99,7 @@ pub(crate) fn keep_overlap(device: &wgpu::Device, queue: &wgpu::Queue, old: &Res
             aspect: wgpu::TextureAspect::All,
         },
         wgpu::Extent3d { width: k.width(), height: k.height(), depth_or_array_layers: 1 },
+        prime,
     );
     queue.submit([encoder.finish()]);
     new.tiles = old.tiles.iter().filter(|(c, _)| k.contains_rect(&c.rect())).map(|(c, t)| (*c, t.clone())).collect();

@@ -4,7 +4,7 @@ use super::kit::{Kit, SHADER, tex_entry, uniform_entry};
 use super::paging::{cell_rect, field_reaches, first_error, grid_rects};
 use super::textures::{FxEntry, Resident, Tex, TexKind};
 use super::{
-    Compositor, DeviceHealth, DocId, Document, Fault, HashMap, Kernel, LayerContent, Plan, Rect, Role, TILE_SIZE, Unsupported, fx, plan, prefix, timing,
+    Compositor, DeviceHealth, DocId, Document, Fault, HashMap, Kernel, LayerContent, Plan, Rect, Role, TILE_SIZE, Unsupported, copies, fx, plan, prefix, timing,
 };
 
 impl Compositor {
@@ -118,7 +118,8 @@ impl Compositor {
         }
         let dummy = Tex::new(device, "pc_compose_dummy", 1, 1, wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::TEXTURE_BINDING).view;
         let kit = Kit { pipelines, bgl0, bgl1, dummy };
-        let comp = Self::from_kit(kit, device.limits().max_texture_dimension_2d, acc_format, map_error.is_none());
+        let mut comp = Self::from_kit(kit, device.limits().max_texture_dimension_2d, acc_format, map_error.is_none());
+        comp.prime_copies = copies::affected(&device.adapter_info());
         (comp, error)
     }
 
@@ -128,6 +129,7 @@ impl Compositor {
     pub fn sibling(&self) -> Self {
         let mut sibling = Self::from_kit(self.kit.clone(), self.device_max, self.acc_format, self.effect_maps);
         sibling.health = self.health.clone();
+        sibling.prime_copies = self.prime_copies;
         sibling
     }
 
@@ -165,6 +167,7 @@ impl Compositor {
             cmyk: 0,
             health: None,
             timer: None,
+            prime_copies: false,
         }
         .with_texture_limit(device_max)
     }
@@ -192,6 +195,13 @@ impl Compositor {
         self.fx.clear();
         self.temps.clear();
         self.prefix.clear();
+    }
+
+    /// Copy one texel before every texture-to-texture copy that covers its whole destination
+    /// (`copies.rs`). On by default on the adapters that need it (Intel under D3D12); tests turn
+    /// it on to run that path anywhere.
+    pub fn set_prime_copies(&mut self, on: bool) {
+        self.prime_copies = on;
     }
 
     /// The page side layer surfaces are stored in.

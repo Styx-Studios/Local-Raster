@@ -4,7 +4,7 @@ use super::convert::{convert_tile, convert_tiles, keep_overlap, put_tiles, words
 use super::kit::{Bound, FrameRes, texture_group, uniform_group};
 use super::paging::cell_rect;
 use super::textures::{CachedPattern, Cell, ChunkOut, ResKey, Resident, ResidentRef, Stats, Tex, TexKind};
-use super::{Arc, Compositor, DocId, HashMap, I, Kernel, Pattern, Plan, Rect, Role, Surface, TILE_SIZE, TileCoord, plan};
+use super::{Arc, Compositor, DocId, HashMap, I, Kernel, Pattern, Plan, Rect, Role, Surface, TILE_SIZE, TileCoord, copies, plan};
 
 impl Compositor {
     /// Bring the pages of `cell` that `plan` samples up to date and resolve its effect maps.
@@ -179,7 +179,7 @@ impl Compositor {
             let mut resume = 0;
             if let Some(cp) = checkpoint.and_then(|_| self.prefix.restore_point(*c))
                 && let Some((dst, _)) = self.pool.get(cp.slot as usize)
-                && self.prefix.copy_out(encoder, *c, dst)
+                && self.prefix.copy_out(encoder, *c, dst, self.prime_copies)
             {
                 resume = cp.pass_end;
                 stats.prefix_hits = stats.prefix_hits.saturating_add(1);
@@ -209,7 +209,7 @@ impl Compositor {
                     && let Some(cp) = checkpoint.filter(|cp| cp.pass_end == i)
                     && let Some((src, _)) = self.pool.get(cp.slot as usize)
                 {
-                    self.prefix.capture(device, encoder, *c, src, cp);
+                    self.prefix.capture(device, encoder, *c, src, cp, self.prime_copies);
                 }
                 let scissor = match p.clip {
                     Some(clip) => {
@@ -227,7 +227,8 @@ impl Compositor {
                         let Some(a) = p.a else { continue };
                         let src = &self.pool[a as usize].0;
                         let dst = &self.pool[p.dst as usize].0;
-                        encoder.copy_texture_to_texture(
+                        copies::copy(
+                            encoder,
                             wgpu::TexelCopyTextureInfo {
                                 texture: src,
                                 mip_level: 0,
@@ -241,6 +242,7 @@ impl Compositor {
                                 aspect: wgpu::TextureAspect::All,
                             },
                             wgpu::Extent3d { width: scissor.width(), height: scissor.height(), depth_or_array_layers: 1 },
+                            self.prime_copies,
                         );
                         self.recorded += 1;
                         continue;
@@ -293,7 +295,7 @@ impl Compositor {
                 && let Some(cp) = checkpoint.filter(|cp| cp.pass_end == plan.passes.len())
                 && let Some((src, _)) = self.pool.get(cp.slot as usize)
             {
-                self.prefix.capture(device, encoder, *c, src, cp);
+                self.prefix.capture(device, encoder, *c, src, cp, self.prime_copies);
             }
             let (t, v) = &self.pool[plan.root as usize];
             sink(encoder, ChunkOut { rect: *c, texture: t, view: v });
@@ -359,7 +361,8 @@ impl Compositor {
             };
             // Only the region moved (painting past a layer's tiles grows it): keep the texels the
             // old texture already holds instead of converting and uploading every tile again.
-            let kept = self.residents.remove(&key).map_or(Rect::EMPTY, |old| keep_overlap(device, queue, &old, &mut r));
+            let prime = self.prime_copies;
+            let kept = self.residents.remove(&key).map_or(Rect::EMPTY, |old| keep_overlap(device, queue, &old, &mut r, prime));
             // A new layer whose tiles another resident already holds (a duplicate shares its
             // source's tiles) starts as a GPU copy of that texture. Duplicating a 20 MP photo
             // converted and uploaded every tile again.
@@ -378,10 +381,12 @@ impl Compositor {
                 // Recorded in the frame's encoder, after the writes and copies that brought the
                 // donor up to date ([`keep_overlap`]'s own submission would run before those).
                 o.ordered = true;
-                encoder.copy_texture_to_texture(
+                copies::copy(
+                    encoder,
                     o.texture.as_image_copy(),
                     r.texture.as_image_copy(),
                     wgpu::Extent3d { width: region.width(), height: region.height(), depth_or_array_layers: 1 },
+                    prime,
                 );
                 r.tiles = o.tiles.clone();
                 r.ordered = true;
@@ -402,11 +407,11 @@ impl Compositor {
                 }
                 if !missing.is_empty() {
                     let bytes = convert_tile(surface, None, kind, TileCoord::new(0, 0));
-                    self.staged += put_tiles(device, queue, encoder, &r, &missing, &bytes);
+                    self.staged += put_tiles(device, queue, encoder, &r, &missing, &bytes, prime);
                 }
                 let staged = &mut self.staged;
                 convert_tiles(surface, present, kind, |t, cs, bytes| {
-                    *staged += put_tiles(device, queue, encoder, &r, cs, bytes);
+                    *staged += put_tiles(device, queue, encoder, &r, cs, bytes, prime);
                     for &c in cs {
                         stats.tiles_uploaded += 1;
                         stats.bytes_uploaded += bytes.len();
@@ -446,11 +451,12 @@ impl Compositor {
             } else {
                 vec![0u8; (TILE_SIZE * TILE_SIZE) as usize * kind.bytes_per_pixel()]
             };
-            self.staged += put_tiles(device, queue, encoder, r, &gone, &bytes);
+            self.staged += put_tiles(device, queue, encoder, r, &gone, &bytes, self.prime_copies);
         }
         let staged = &mut self.staged;
+        let prime = self.prime_copies;
         convert_tiles(surface, changed, kind, |t, cs, bytes| {
-            *staged += put_tiles(device, queue, encoder, r, cs, bytes);
+            *staged += put_tiles(device, queue, encoder, r, cs, bytes, prime);
             for &c in cs {
                 stats.tiles_uploaded += 1;
                 stats.bytes_uploaded += bytes.len();
