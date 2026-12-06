@@ -4036,7 +4036,7 @@ checksum = "11d3d7f243d5c5a8b9bb5d6dd2b1602c0cb0b9db1621bafc7ed66e35ff9fe092"
 
 [[package]]
 name = "localraster"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "arboard",
  "async-io",
@@ -4092,7 +4092,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-affinity"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -4102,7 +4102,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-algo"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "criterion",
  "localraster-color",
@@ -4117,7 +4117,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-automation"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "base64 0.23.1",
  "cap-std",
@@ -4142,7 +4142,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-cli"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "clap",
  "clap_complete",
@@ -4162,7 +4162,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-cms"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "moxcms",
  "rayon",
@@ -4170,7 +4170,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-codecs"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "craft-jpeg",
  "exr",
@@ -4194,7 +4194,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-color"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "localraster-cms",
  "serde",
@@ -4202,7 +4202,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-compose"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "criterion",
  "localraster-cms",
@@ -4218,7 +4218,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-doc"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "localraster-color",
  "localraster-geom",
@@ -4229,7 +4229,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-engine"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -4271,7 +4271,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-format"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "blake3",
  "crc32fast",
@@ -4294,14 +4294,14 @@ dependencies = [
 
 [[package]]
 name = "localraster-geom"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "localraster-gpu"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "bytemuck",
  "half",
@@ -4321,14 +4321,14 @@ dependencies = [
 
 [[package]]
 name = "localraster-heif"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "heic-rs",
 ]
 
 [[package]]
 name = "localraster-io"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "blake3",
  "craft-docpath",
@@ -4364,18 +4364,18 @@ dependencies = [
 
 [[package]]
 name = "localraster-ipp"
-version = "0.21.5"
+version = "0.22.0"
 
 [[package]]
 name = "localraster-ops"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "localraster-doc",
 ]
 
 [[package]]
 name = "localraster-paint"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "localraster-cms",
  "localraster-color",
@@ -4389,7 +4389,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-plugins"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "localraster-color",
  "localraster-geom",
@@ -4405,7 +4405,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-psd"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "encoding_rs",
  "flate2",
@@ -4417,7 +4417,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-raster"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "localraster-color",
  "localraster-geom",
@@ -4428,7 +4428,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-raw"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "flate2",
  "image",
@@ -4443,7 +4443,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-tablet"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "block2 0.6.2",
  "objc2 0.6.5",
@@ -4455,7 +4455,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-testkit"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "memory-stats",
  "serde_json",
@@ -4463,7 +4463,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-text"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "flate2",
  "localraster-color",
@@ -4478,7 +4478,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-ui-egui"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "base64 0.23.1",
  "craft-icons",
@@ -4525,7 +4525,7 @@ dependencies = [
 
 [[package]]
 name = "localraster-vector"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "localraster-color",
  "localraster-doc",
@@ -9053,7 +9053,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.21.5"
+version = "0.22.0"
 dependencies = [
  "chrono",
  "serde",
