@@ -119,7 +119,7 @@ impl Compositor {
         let dummy = Tex::new(device, "pc_compose_dummy", 1, 1, wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::TEXTURE_BINDING).view;
         let kit = Kit { pipelines, bgl0, bgl1, dummy };
         let mut comp = Self::from_kit(kit, device.limits().max_texture_dimension_2d, acc_format, map_error.is_none());
-        comp.prime_copies = copies::affected(&device.adapter_info());
+        comp.prime = copies::Primer::new(copies::enabled_from_env(&device.adapter_info()));
         (comp, error)
     }
 
@@ -129,7 +129,7 @@ impl Compositor {
     pub fn sibling(&self) -> Self {
         let mut sibling = Self::from_kit(self.kit.clone(), self.device_max, self.acc_format, self.effect_maps);
         sibling.health = self.health.clone();
-        sibling.prime_copies = self.prime_copies;
+        sibling.prime = copies::Primer::new(self.prime.is_on());
         sibling
     }
 
@@ -167,7 +167,7 @@ impl Compositor {
             cmyk: 0,
             health: None,
             timer: None,
-            prime_copies: false,
+            prime: copies::Primer::new(false),
         }
         .with_texture_limit(device_max)
     }
@@ -197,11 +197,17 @@ impl Compositor {
         self.prefix.clear();
     }
 
-    /// Copy one texel before every texture-to-texture copy that covers its whole destination
-    /// (`copies.rs`). On by default on the adapters that need it (Intel under D3D12); tests turn
-    /// it on to run that path anywhere.
+    /// Prime whole texture-to-texture copies (`copies.rs`). On by default where the adapter
+    /// needs it (`copies::enabled`); tests turn it on to run that path anywhere, or off.
+    #[doc(hidden)]
     pub fn set_prime_copies(&mut self, on: bool) {
-        self.prime_copies = on;
+        self.prime = copies::Primer::new(on);
+    }
+
+    /// Whole copies this compositor primed so far (`copies.rs`; tests).
+    #[doc(hidden)]
+    pub fn primed_copies(&self) -> u64 {
+        self.prime.primed()
     }
 
     /// The page side layer surfaces are stored in.

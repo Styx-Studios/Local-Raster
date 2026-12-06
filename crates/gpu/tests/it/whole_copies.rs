@@ -1,7 +1,7 @@
 //! Whole-texture copies into textures nothing wrote before. On the Intel UHD Graphics 630 under
-//! D3D12 such a copy, landing in memory a freed texture used, left blocks of that memory in place
-//! (`localraster_gpu` `copies.rs`): the lower-stack cache (one whole 1024 px chunk per entry)
-//! then showed garbage under every edit above the cached layers, in documents of ordinary size.
+//! D3D12 such a copy, landing in memory a freed texture used, leaves blocks of that memory in
+//! place (`localraster_gpu::copies`): unprimed, the lower-stack cache (one whole 1024 px chunk per
+//! entry) shows garbage under every edit above the cached layers, in documents of ordinary size.
 //! Skips when no GPU adapter exists, or when it can't render `Rgba32Float`.
 
 use localraster_color::{ColorMode, PixelFormat, SampleType};
@@ -13,17 +13,14 @@ use crate::GPU_LOCK;
 
 const TOL: f32 = 1.0 / 255.0 + 4.0 * f32::EPSILON;
 
+/// A device that can render `Rgba32Float` (what the parity checks need).
 fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-    let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
-        eprintln!("skipping: no adapter");
-        return None;
-    };
+    let (adapter, device, queue) = crate::device()?;
     if Compositor::preferred_acc_format(&adapter) != wgpu::TextureFormat::Rgba32Float {
         eprintln!("skipping: the adapter can't render Rgba32Float");
         return None;
     }
-    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()
+    Some((device, queue))
 }
 
 fn rnd(seed: u32, i: u32) -> f32 {
@@ -128,6 +125,7 @@ fn primed_whole_copies_restore_exactly() {
     let mut comp = Compositor::new_with_format(&device, wgpu::TextureFormat::Rgba32Float);
     comp.set_prime_copies(true);
     whole_chunks_restore_exactly(&mut comp, &device, &queue);
+    assert!(comp.primed_copies() > 0, "whole chunk captures are primed");
     // Paged: whole copies into one-tile pages, donors and kept overlaps.
     let mut paged = comp.sibling();
     paged.set_texture_limit(256);
@@ -145,4 +143,22 @@ fn primed_whole_copies_restore_exactly() {
         let (diff, at) = worst(&cpu.px, &gpu);
         assert!(diff <= TOL, "paged dab {i}: max diff {:.2}/255 at {at}: cpu {:?} gpu {:?}", diff * 255.0, cpu.px[at], gpu[at]);
     }
+    assert!(paged.primed_copies() > 0, "whole copies into one-tile pages and chunks are primed");
+}
+
+/// Off, nothing is primed: the counter the test above relies on counts only primed copies.
+#[test]
+fn unprimed_whole_copies_are_not_counted() {
+    let _lock = GPU_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some((device, queue)) = device() else { return };
+    let mut comp = Compositor::new_with_format(&device, wgpu::TextureFormat::Rgba32Float);
+    comp.set_prime_copies(false);
+    // Whole 1024 px chunks, captured and restored (pixels aren't compared: on the affected
+    // adapters they are what priming exists for).
+    let mut d = doc(2100, 1100, PixelFormat::RGBA8);
+    render_to_vec(&mut comp, &device, &queue, &d, d.bounds()).expect("render");
+    d.layers[1].surface_mut().expect("raster").fill_rect(Rect::new(150, 100, 190, 140), &[0.1, 0.8, 0.3, 0.9]);
+    let (_, stats) = render_to_vec_stats(&mut comp, &device, &queue, &d, d.bounds()).expect("render");
+    assert!(stats.prefix_hits > 0, "{stats:?}");
+    assert_eq!(comp.primed_copies(), 0);
 }

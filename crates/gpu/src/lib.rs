@@ -125,9 +125,9 @@ pub struct Compositor {
     /// Timestamp queries measuring how long the GPU spends on a refresh (see
     /// [`Compositor::measure_gpu_time`]); `None` = not measured.
     timer: Option<timing::GpuTimer>,
-    /// Whole texture-to-texture copies go after a one-texel copy (`copies.rs`): set on adapters
-    /// that lose part of a whole copy into a fresh texture.
-    prime_copies: bool,
+    /// Primes whole texture-to-texture copies on adapters that lose part of one into a fresh
+    /// texture (`copies.rs`).
+    prime: copies::Primer,
 }
 use W::{F, I, U};
 
@@ -135,7 +135,7 @@ mod batch;
 mod cells;
 mod consts;
 mod convert;
-mod copies;
+pub mod copies;
 mod encode;
 mod fx_passes;
 mod kit;

@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use localraster_doc::{Document, Layer};
 use localraster_geom::Rect;
 
-use crate::copies;
+use crate::copies::Primer;
 use crate::plan::Checkpoint;
 
 pub(crate) const MAX_BYTES: u64 = 512 << 20;
@@ -172,10 +172,10 @@ impl Prefix {
 
     /// Copies the cached pixels of `rect` into `dst` (its accumulator slot). Only whole-chunk
     /// and sub-rect copies out of the whole chunk; a partial hit is not pretended to be full.
-    /// `prime`: the adapter needs whole copies primed (`copies.rs`).
-    pub(crate) fn copy_out(&self, encoder: &mut wgpu::CommandEncoder, rect: Rect, dst: &wgpu::Texture, prime: bool) -> bool {
+    /// `prime` primes whole copies where the adapter needs it (`copies.rs`).
+    pub(crate) fn copy_out(&self, encoder: &mut wgpu::CommandEncoder, rect: Rect, dst: &wgpu::Texture, prime: &Primer) -> bool {
         let Some((chunk, (ox, oy))) = self.covered_by(rect) else { return false };
-        copies::copy(
+        prime.copy(
             encoder,
             wgpu::TexelCopyTextureInfo {
                 texture: &chunk.tex,
@@ -185,7 +185,6 @@ impl Prefix {
             },
             wgpu::TexelCopyTextureInfo { texture: dst, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
             wgpu::Extent3d { width: rect.width(), height: rect.height(), depth_or_array_layers: 1 },
-            prime,
         );
         true
     }
@@ -202,7 +201,7 @@ impl Prefix {
         rect: Rect,
         src: &wgpu::Texture,
         checkpoint: Checkpoint,
-        prime: bool,
+        prime: &Primer,
     ) {
         if rect.is_empty() {
             return;
@@ -242,7 +241,7 @@ impl Prefix {
             return; // already cached from an earlier frame
         }
         let (ox, oy) = (rect.x0 - cell.x0, rect.y0 - cell.y0);
-        copies::copy(
+        prime.copy(
             encoder,
             wgpu::TexelCopyTextureInfo { texture: src, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
             wgpu::TexelCopyTextureInfo {
@@ -252,7 +251,6 @@ impl Prefix {
                 aspect: wgpu::TextureAspect::All,
             },
             wgpu::Extent3d { width: rect.width(), height: rect.height(), depth_or_array_layers: 1 },
-            prime,
         );
         chunk.covered.push(rect);
         if chunk.covered.iter().any(|c| c == &cell) {

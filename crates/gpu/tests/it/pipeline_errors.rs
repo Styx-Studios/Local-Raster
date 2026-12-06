@@ -11,21 +11,10 @@ use localraster_gpu::{Compositor, render_to_vec};
 
 use crate::GPU_LOCK;
 
-fn device() -> Option<(wgpu::Adapter, wgpu::Device, wgpu::Queue)> {
-    // `WGPU_BACKEND` picks the backends, as in every other GPU test (`localraster_testkit::gpu`).
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-    let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
-        eprintln!("skipping: no adapter");
-        return None;
-    };
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()?;
-    Some((adapter, device, queue))
-}
-
 #[test]
 fn a_pipeline_built_on_another_thread_fails_as_an_error() {
     let _lock = GPU_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let Some((adapter, device, _queue)) = device() else { return };
+    let Some((adapter, device, _queue)) = crate::device() else { return };
     // Never a render target, so every accumulation pipeline fails validation.
     let Err(e) = Compositor::try_new_with_format(&device, wgpu::TextureFormat::Rgb9e5Ufloat) else {
         panic!("a compositor accumulating into Rgb9e5Ufloat");
@@ -41,7 +30,7 @@ fn a_pipeline_built_on_another_thread_fails_as_an_error() {
 #[test]
 fn a_compositor_with_failed_pipelines_draws_without_panicking() {
     let _lock = GPU_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let Some((_adapter, device, queue)) = device() else { return };
+    let Some((_adapter, device, queue)) = crate::device() else { return };
     // As the app does (`DeviceHealth::watch`): GPU errors go to a handler, not wgpu's default panic.
     device.on_uncaptured_error(Arc::new(|_: wgpu::Error| {}));
     let mut comp = Compositor::new_with_format(&device, wgpu::TextureFormat::Rgb9e5Ufloat);
