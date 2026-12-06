@@ -6,8 +6,8 @@
 //! nothing wrote before, when the texture lands in memory a freed texture used, leaves scattered
 //! 4×4 to 8×8 blocks of that memory in place: values like 1e38 where the copy's pixels belong.
 //! The same copy is exact once the texture has been written to before, and D3D12 allows a whole
-//! copy as the first write. It never happens on WARP. It showed as garbage under every edit above
-//! the layers the lower-stack cache ([`crate::prefix`]) held for a whole chunk.
+//! copy as the first write; WARP on the same machine copies exactly. It showed as garbage under
+//! every edit above the layers the lower-stack cache (`prefix.rs`) held for a whole chunk.
 //!
 //! [`copy`] is every texture-to-texture copy the compositor makes. On an affected adapter
 //! ([`affected`]) it copies one texel first when the copy covers the whole destination: if the
