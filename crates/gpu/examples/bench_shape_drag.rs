@@ -43,7 +43,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     doc.layers.push(Layer::group("group", children));
     let adapter = pollster::block_on(
-        wgpu::Instance::default()
+        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env())
             .request_adapter(&wgpu::RequestAdapterOptions { power_preference: wgpu::PowerPreference::HighPerformance, ..Default::default() }),
     )?;
     let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;

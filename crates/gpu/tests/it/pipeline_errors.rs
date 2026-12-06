@@ -12,7 +12,8 @@ use localraster_gpu::{Compositor, render_to_vec};
 use crate::GPU_LOCK;
 
 fn device() -> Option<(wgpu::Adapter, wgpu::Device, wgpu::Queue)> {
-    let instance = wgpu::Instance::default();
+    // `WGPU_BACKEND` picks the backends, as in every other GPU test (`localraster_testkit::gpu`).
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
         eprintln!("skipping: no adapter");
         return None;
