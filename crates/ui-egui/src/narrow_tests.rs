@@ -17,7 +17,7 @@ const CAMERA_RAW_MIN_WIDTH: f32 = 900.0;
 const CAMERA_RAW_MIN_HEIGHT: f32 = 600.0;
 
 /// An app with a document with real content: a layer filled grey over a blue background.
-fn app_with_content() -> LocalRasterApp {
+pub(crate) fn app_with_content() -> LocalRasterApp {
     let mut app = LocalRasterApp::new(localraster_engine::Session::new(), crate::Services::default());
     app.run("file.new", json!({"width": 64, "height": 64, "background": "#3366cc"})).unwrap();
     app.run("layer.new.layer", json!({})).unwrap();
@@ -92,7 +92,7 @@ fn assert_inside(harness: &Harness<'_, LocalRasterApp>, what: &str, width: f32, 
 /// The commands that open a dialog of their own, derived from the engine's catalogue: the
 /// adjustment editors, the filter/schema dialogs, the sizing dialogs and the modules with a
 /// custom dialog behind a command id.
-fn dialog_commands() -> Vec<(&'static str, &'static str)> {
+pub(crate) fn dialog_commands() -> Vec<(&'static str, &'static str)> {
     localraster_engine::commands::command_specs()
         .iter()
         .filter(|spec| {
@@ -119,26 +119,13 @@ fn dialog_commands() -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
-/// Every command dialog, the four dialog kinds and the special windows fit the minimum size. One
-/// failure is reported with the rest instead of hiding them: the whole list comes out of one run.
-#[test]
-fn every_dialog_fits_the_narrow_window() {
-    let mut problems: Vec<String> = Vec::new();
-    for (id, label) in dialog_commands() {
-        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let h = harness_at(MIN_WIDTH, |app, _| {
-                crate::dialogs::open_command_dialog(app, id, label);
-            });
-            assert!(!h.state().ui.dialogs.is_empty(), "{id} opened no dialog");
-            assert_inside(&h, id, MIN_WIDTH, MIN_HEIGHT);
-        }));
-        if let Err(panic) = outcome {
-            let message = panic.downcast_ref::<String>().map(String::as_str).or(panic.downcast_ref::<&str>().copied()).unwrap_or("?");
-            problems.push(format!("{id}: {message}"));
-        }
-    }
-    type Open = fn(&mut LocalRasterApp, &egui::Context);
-    let windows: [(&str, Open); 11] = [
+/// How a special window is opened over a document.
+pub(crate) type Open = fn(&mut LocalRasterApp, &egui::Context);
+
+/// The windows that are not a command dialog (the four dialog kinds, the unsaved-changes prompt, the
+/// palette and the editors with a window of their own), each with the way to open it.
+pub(crate) fn special_windows() -> [(&'static str, Open); 11] {
+    [
         ("new-document", |app, _| {
             let fields = app.new_document_fields();
             app.ui.open_dialog(crate::state::DialogKind::NewDocument, fields);
@@ -176,7 +163,42 @@ fn every_dialog_fits_the_narrow_window() {
         ("palette", |app, _| {
             app.ui.palette_open = true;
         }),
-    ];
+    ]
+}
+
+/// Whether the special window `name` (from [`special_windows`]) is on screen.
+pub(crate) fn special_window_shown(app: &LocalRasterApp, name: &str) -> bool {
+    match name {
+        "settings" => app.ui.dialogs.iter().any(|d| crate::prefs_ui::is_preferences(&d.fields)),
+        "discard" => app.discard.is_some(),
+        "palette" => app.ui.palette_open,
+        "layer-style" => app.ui.dialogs.iter().any(|d| d.kind == crate::state::DialogKind::LayerStyle),
+        "filter-gallery" => app.distort.gallery.is_some(),
+        "liquify" => app.distort.liquify.is_some(),
+        "select-and-mask" => app.distort.select_mask.is_some(),
+        _ => !app.ui.dialogs.is_empty(),
+    }
+}
+
+/// Every command dialog, the four dialog kinds and the special windows fit the minimum size. One
+/// failure is reported with the rest instead of hiding them: the whole list comes out of one run.
+#[test]
+fn every_dialog_fits_the_narrow_window() {
+    let mut problems: Vec<String> = Vec::new();
+    for (id, label) in dialog_commands() {
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let h = harness_at(MIN_WIDTH, |app, _| {
+                crate::dialogs::open_command_dialog(app, id, label);
+            });
+            assert!(!h.state().ui.dialogs.is_empty(), "{id} opened no dialog");
+            assert_inside(&h, id, MIN_WIDTH, MIN_HEIGHT);
+        }));
+        if let Err(panic) = outcome {
+            let message = panic.downcast_ref::<String>().map(String::as_str).or(panic.downcast_ref::<&str>().copied()).unwrap_or("?");
+            problems.push(format!("{id}: {message}"));
+        }
+    }
+    let windows = special_windows();
     for (name, open) in windows {
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let h = harness_at(MIN_WIDTH, open);
@@ -190,16 +212,7 @@ fn every_dialog_fits_the_narrow_window() {
                     }
                 }
             }
-            let shown = match name {
-                "settings" => h.state().ui.dialogs.iter().any(|d| crate::prefs_ui::is_preferences(&d.fields)),
-                "discard" => h.state().discard.is_some(),
-                "palette" => h.state().ui.palette_open,
-                "layer-style" => h.state().ui.dialogs.iter().any(|d| d.kind == crate::state::DialogKind::LayerStyle),
-                "filter-gallery" => h.state().distort.gallery.is_some(),
-                "liquify" => h.state().distort.liquify.is_some(),
-                "select-and-mask" => h.state().distort.select_mask.is_some(),
-                _ => !h.state().ui.dialogs.is_empty(),
-            };
+            let shown = special_window_shown(h.state(), name);
             assert!(shown, "{name} is on screen");
             assert_inside(&h, name, MIN_WIDTH, MIN_HEIGHT);
         }));

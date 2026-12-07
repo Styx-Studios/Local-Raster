@@ -254,7 +254,8 @@ pub(crate) fn before(ui: &Ui, id: Id, shown: &str, canon: &dyn Fn(&str) -> Optio
     // Tab: egui has already planned the move to the next widget; cancel it. The text is selected
     // now, and again in the next frames until something is typed: whatever moves the text cursor
     // meanwhile does not undo it.
-    let tab = ui.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Tab) | i.consume_key(Modifiers::NONE, Key::Tab));
+    // (The keyboard-reach test walks egui's own Tab order, `tab_walk`; `native` is never true in the app.)
+    let tab = !crate::tab_walk::native() && ui.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Tab) | i.consume_key(Modifiers::NONE, Key::Tab));
     if tab {
         ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
         request_alert(ctx);

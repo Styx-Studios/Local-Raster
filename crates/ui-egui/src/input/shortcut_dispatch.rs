@@ -241,8 +241,11 @@ pub fn dispatch_pressed(app: &mut LocalRasterApp, ctx: &egui::Context, focus: Fo
         return false;
     }
     const TEXT_OWNED: [&str; 6] = ["edit.copy", "edit.cut", "edit.paste", "edit.copyMerged", "select.all", "edit.pasteSpecial.pasteInPlace"];
-    let table: Vec<(String, KeyboardShortcut)> =
-        bindings(app).into_iter().filter(|(id, sc)| focus.allows(sc) && !(editing && TEXT_OWNED.contains(&id.as_str()))).collect();
+    let table: Vec<(String, KeyboardShortcut)> = bindings(app)
+        .into_iter()
+        // (`native`: the keyboard-reach test walks egui's own Tab order, `tab_walk`; never true in the app.)
+        .filter(|(id, sc)| focus.allows(sc) && !(editing && TEXT_OWNED.contains(&id.as_str())) && !(crate::tab_walk::native() && sc.logical_key == Key::Tab))
+        .collect();
     let command = |e: &egui::Event| match e {
         egui::Event::Key { key, physical_key, pressed: true, modifiers, .. } => {
             let by_position = physical_key

@@ -33,6 +33,10 @@ pub fn focus(ctx: &Context, id: Id) {
 /// Tab (+1) or ⇧Tab (−1) pressed this frame, taken from the input so nothing else acts on it;
 /// 0 when neither was. Also applies a pending [`focus`]. Call before the dialog is laid out.
 pub fn take_step(ctx: &Context) -> i32 {
+    // The keyboard-reach test walks egui's own Tab order (`tab_walk`); never true in the app.
+    if crate::tab_walk::native() {
+        return 0;
+    }
     if let Some(id) = ctx.data_mut(|d| d.remove_temp::<Option<Id>>(pending_id())).flatten() {
         ctx.memory_mut(|m| m.request_focus(id));
     }

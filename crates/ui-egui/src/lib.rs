@@ -50,6 +50,7 @@ pub mod render_path;
 pub mod screenshot;
 pub mod shell;
 pub mod state;
+pub(crate) mod tab_walk;
 pub mod texel_guard;
 pub mod theme;
 pub use titlebar::{Caption, CaptionFamily, CaptionIcon, CaptionIcons, CaptionStyle, RenderIconFn};
@@ -732,6 +733,9 @@ mod lifecycle_tests;
 
 #[cfg(test)]
 mod narrow_tests;
+
+#[cfg(test)]
+mod reach_tests;
 
 #[cfg(test)]
 mod screenshot_tests;
