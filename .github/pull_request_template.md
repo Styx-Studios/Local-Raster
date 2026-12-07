@@ -1,52 +1,52 @@
 <!--
-Obrigado por contribuir com o Local Raster.
+Thanks for contributing to Local Raster.
 
-Baseie o PR em `main`, a única branch de integração. Apague as seções que não se aplicam.
+Base the PR on `main`, the only integration branch. Delete the sections that do not apply.
 -->
 
-## O que muda
+## What changes
 
-<!-- Qual comportamento é diferente depois, e por quê. Se fecha uma issue, escreva `Fixes #123`. -->
+<!-- Which behaviour is different afterwards, and why. If it closes an issue, write `Fixes #123`. -->
 
-## Como você verificou
+## How you verified it
 
-<!-- Os comandos que rodou e o que disseram. Por crate é suficiente e preferível:
-     `cargo test -p <crate>`. O CI roda o workspace inteiro em todo PR. -->
+<!-- The commands you ran and what they said. Per crate is enough and preferred:
+     `cargo test -p <crate>`. CI runs the whole workspace on every PR. -->
 
-- [ ] `cargo fmt --check`
-- [ ] clippy com `-D warnings` nos crates que mudei
-- [ ] testes passam nos crates que mudei
-- [ ] `cargo xtask layers` (se mexi em fronteira de crate ou em L0–L6)
-- [ ] `cargo xtask parity` e `docs/parity-checklist.md` regerado (se adicionei ou mudei comandos)
+- [ ] `cargo fmt --check` (on the crates I touched, never `--all`)
+- [ ] clippy with `-D warnings` on the crates I touched
+- [ ] tests pass on the crates I touched
+- [ ] `cargo xtask layers` (if I touched a crate boundary or L0-L6)
+- [ ] `cargo xtask parity` and `docs/parity-checklist.md` regenerated (if I added or changed commands)
 
-**Testes.** Comportamento novo precisa de teste na escala certa — unitário, de integração do crate
-ou ponta a ponta. Para correção de bug, **confirme que o teste falha antes da correção**.
+**Tests.** New behaviour needs a test at the right scale: unit, crate integration or end to end. For a
+bug fix, **confirm the test fails before the fix**.
 
 ## Never-crash
 
-Todo arquivo, comando, chamada MCP, arquivo de preferências e tecla é entrada não confiável
+Every file, command, MCP call, preferences file and keystroke is untrusted input
 (`AGENTS.md`, `docs/contributing.md`).
 
-- [ ] Nenhum `unwrap`/`expect`/`panic!`/`unreachable!`/`todo!` novo fora de testes
-- [ ] Nenhuma indexação ou slice com posição vinda da entrada (`get`, e strings só em fronteira de
-      caractere); aritmética checada ou saturante; alocação dimensionada pela entrada é limitada;
-      recursão tem limite
-- [ ] Nenhum `unsafe` novo
-- [ ] Todo crash corrigido tem um teste sintético de regressão
+- [ ] No new `unwrap`/`expect`/`panic!`/`unreachable!`/`todo!` outside tests
+- [ ] No indexing or slicing with a position taken from the input (`get`, and strings only at a
+      character boundary); checked or saturating arithmetic; input-sized allocations are bounded;
+      recursion has a limit
+- [ ] No new `unsafe`
+- [ ] Every crash fixed has a synthetic regression test
 
-## Proveniência
+## Provenance
 
-- [ ] Nenhum asset copiado de produto proprietário (Photoshop e afins); só specs públicas e observação
-- [ ] Nenhum arquivo de fonte commitado aqui (eles vivem em
-      [storytold/craft-fonts](https://github.com/storytold/craft-fonts))
-- [ ] Todo asset novo tem linha em `ATTRIBUTION.md`
-- [ ] Nenhuma dependência `git+` (o CI valida)
+- [ ] No asset copied from a proprietary product (Photoshop and the like); public specs and observation only
+- [ ] No font file committed here (fonts live in `assets/craft-fonts/`, a mirror of
+      [`Styx-Studios/local-libs`](https://github.com/Styx-Studios/local-libs))
+- [ ] Every new asset has a line in `ATTRIBUTION.md`
+- [ ] No `git+` dependency (CI checks this)
 
-## Documentação
+## Documentation
 
-- [ ] Docs atualizados se o comportamento documentado mudou (`docs/`, `book/`, README do crate)
+- [ ] Docs updated if the documented behaviour changed (`docs/`, `book/`, the crate's README)
 
-## O que o revisor deve olhar primeiro
+## What the reviewer should look at first
 
-<!-- A decisão que você tem menos certeza, uma restrição deliberada que quer fixada, ou uma
-     mudança de comportamento que quem já usa vai notar. -->
+<!-- The decision you are least sure about, a deliberate constraint you want pinned, or a
+     behaviour change that existing users will notice. -->
