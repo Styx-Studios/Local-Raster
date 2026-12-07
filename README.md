@@ -31,6 +31,16 @@ The app is in **alpha**: the main workflows (retouch, composite, cut out, draw, 
 work end to end, and several are still shallow. What works, what is weak and what is planned is in
 the [roadmap](ROADMAP.md).
 
+### Keyboard only and screen readers
+
+Controls announce a name and a role to screen readers through AccessKit (UI Automation on Windows, AT-SPI on
+Linux), and a test checks that every control of each screen and dialog has a name and can take keyboard focus.
+`Tab` works as in Photoshop, though: with nothing focused it hides the panels, and in a dialog it moves between
+the text and number fields only, with `Enter` for OK and `Esc` for Cancel. The menu bar opens with `Alt` or `F10`.
+The image is painted, so a screen reader does not read it, and painting, selecting and transforming need a
+pointer. We have not yet run the app end to end with NVDA, Narrator or Orca: if something reads wrong or cannot
+be reached, please open an issue.
+
 <h4>🧰 68 tools</h4>
 Move · Artboard · Rectangular Marquee · Elliptical Marquee · Single Row Marquee · Single Column Marquee · Brush · Pencil · Mixer Brush · Color Replacement · Eraser · Background Eraser · Magic Eraser · Eyedropper · Color Sampler · Ruler · Note · Count · Lasso · Polygonal Lasso · Magnetic Lasso · Magic Wand · Crop · Perspective Crop · Slice · Slice Select · Frame · Gradient · Paint Bucket · Horizontal Type · Vertical Type · Horizontal Type Mask · Vertical Type Mask · Hand · Rotate View · Zoom · Remove · Spot Healing Brush · Healing Brush · Patch · Content-Aware Move · Red Eye · Clone Stamp · Pattern Stamp · History Brush · Art History Brush · Blur · Sharpen · Smudge · Dodge · Burn · Sponge · Quick Selection · Object Selection · Pen · Freeform Pen · Curvature Pen · Add Anchor Point · Delete Anchor Point · Convert Point · Path Selection · Direct Selection · Rectangle · Ellipse · Triangle · Polygon · Line · Custom Shape
 
