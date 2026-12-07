@@ -1,25 +1,20 @@
 # Release security
 
-Local Raster's release workflow builds platform packages and a draft GitHub Release from the `release` branch. The authoritative process is [`docs/releasing.md`](https://github.com/Styx-Studios/Local-Raster/blob/main/docs/releasing.md).
+Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which builds the Windows, Linux and Arch packages and publishes them in the GitHub Release of that tag. What each package contains is in [`docs/packaging.md`](https://github.com/Styx-Studios/Local-Raster/blob/main/docs/packaging.md).
 
 ## Implemented workflow elements
 
-- platform-specific signing/notarization steps exist for macOS and Windows;
-- signing secrets are scoped through the GitHub `release` environment;
-- the Azure Trusted Signing client that Windows signing loads is pinned to a version and SHA-256, and refused on a mismatch;
-- release artifacts include `SHA256SUMS.txt`;
-- the final release job receives `contents: write`, while build jobs use narrower access;
-- artifacts remain in a draft release until a maintainer publishes them.
+- the workflow needs no secrets; only the final `publish` job receives `contents: write`, and the build jobs run read-only;
+- the release includes `SHA256SUMS.txt` with a checksum for every artifact;
+- publishing is idempotent: a re-run of the same tag uploads the files again instead of failing.
 
-Signing is conditional. The workflow can produce unsigned artifacts when signing material is unavailable and emits warnings. Consumers and maintainers must verify the job summary and artifact signature rather than assuming every release is signed.
+The artifacts are **not code-signed**: the repository holds no signing material. Consumers should verify the checksums rather than assume a signature.
 
 ## Future hardening
 
 - generate a machine-readable SBOM for each release;
 - publish provenance/attestations tied to the source commit and workflow;
-- make signature state explicit in release metadata;
-- verify checksums, signatures, notarization, and installer behavior before publication;
-- review action pinning and release-tool provenance;
-- document key rotation and compromise response.
+- sign the Windows installer and executables;
+- review action pinning and release-tool provenance.
 
-Building, signing, drafting, publishing, and deploying are separate states. A successful build must not be reported as a published release.
+Building and publishing are separate states. A successful build must not be reported as a published release.
