@@ -27,7 +27,7 @@ fn main() -> std::io::Result<()> {
     res.set_icon("../../assets/app-icon/localraster.ico")
         .set("ProductName", "Local Raster")
         .set("FileDescription", "Local Raster command-line interface")
-        .set("CompanyName", "Learning Machines LLC")
+        .set("CompanyName", "Styx Studios")
         .set("LegalCopyright", "Copyright (c) the Local Raster authors. MIT OR Apache-2.0.")
         .set("OriginalFilename", "localraster-cli.exe")
         .set("InternalName", "localraster-cli");
