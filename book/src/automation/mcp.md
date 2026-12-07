@@ -41,14 +41,14 @@ The release packages ship `localraster-cli` alongside the desktop app, so no bui
 
 | Install | CLI |
 |---|---|
-| Windows (MSI) | `C:\Program Files\Local Raster\localraster-cli.exe` (per-machine install; `Program Files (x86)` for the 32-bit build, or wherever you installed it), not on `PATH` |
+| Windows (MSI) | `C:\Program Files\Local Raster\localraster-cli.exe` (per-machine install, or wherever you installed it), not on `PATH` |
 | Linux (deb, rpm) | `/usr/bin/localraster-cli` |
-| macOS | the separate `localraster-cli-<version>-macos-<arch>.zip` release asset (the `.app` holds only the desktop app) |
+| Linux (tarball) | `localraster-cli-<version>-linux-x86_64.tar.gz`, a separate release asset |
 
 ```sh
 # Windows (PowerShell), default install folder
 claude mcp add localraster -- "C:\Program Files\Local Raster\localraster-cli.exe" mcp --automation-read-root <dir> --automation-write-root <dir>
-# Linux, or macOS with the CLI unzipped onto PATH
+# Linux, or the CLI tarball unpacked onto PATH
 claude mcp add localraster -- localraster-cli mcp --automation-read-root <dir> --automation-write-root <dir>
 ```
 
