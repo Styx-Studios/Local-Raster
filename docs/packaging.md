@@ -44,7 +44,7 @@ goes in `CARGO_TARGET_<TRIPLE>_RUSTFLAGS`, so host build scripts aren't affected
   (`assets/app-icon/localraster.ico`) and VERSIONINFO with the `winresource` crate
   (build dependency `0.1`). They only do this when targeting Windows. Elsewhere each
   script is a no-op, even if `LOCALRASTER_REQUIRE_WINRES` is set. Both set ProductName to Local Raster, CompanyName to
-  Learning Machines LLC and the same copyright line. The GUI description is
+  Styx Studios and the same copyright line. The GUI description is
   "Local Raster image editor" (`localraster.exe`). The CLI description is
   "Local Raster command-line interface", with OriginalFilename `localraster-cli.exe`
   and InternalName `localraster-cli`. Version strings are the Cargo package version,
