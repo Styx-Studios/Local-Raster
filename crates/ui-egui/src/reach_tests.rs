@@ -153,9 +153,35 @@ fn walk(screen: &Screen) -> Vec<String> {
     }
 }
 
-/// Tab stops at every enabled input widget of each screen, panel and dialog, and does not get stuck.
-#[test]
-fn tab_reaches_every_control() {
-    let problems: Vec<String> = screens().iter().flat_map(walk).collect();
+/// The walk is split into parts that run as tests of their own (as `live_stroke_canvas` does): one test
+/// over every screen takes longer than the CI's per-test timeout. Screens go to the parts round-robin, so
+/// every screen is walked by exactly one part.
+const PARTS: usize = 8;
+
+/// Tab stops at every enabled input widget of each screen of part `part`, and does not get stuck.
+fn walk_part(part: usize) {
+    let problems: Vec<String> = screens().iter().skip(part).step_by(PARTS).flat_map(walk).collect();
     assert!(problems.is_empty(), "Tab does not reach: {problems:#?}");
+}
+
+macro_rules! parts {
+    ($($name:ident => $part:expr),* $(,)?) => {
+        $(
+            #[test]
+            fn $name() {
+                walk_part($part);
+            }
+        )*
+    };
+}
+
+parts! {
+    tab_reaches_every_control_part_0 => 0,
+    tab_reaches_every_control_part_1 => 1,
+    tab_reaches_every_control_part_2 => 2,
+    tab_reaches_every_control_part_3 => 3,
+    tab_reaches_every_control_part_4 => 4,
+    tab_reaches_every_control_part_5 => 5,
+    tab_reaches_every_control_part_6 => 6,
+    tab_reaches_every_control_part_7 => 7,
 }
