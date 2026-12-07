@@ -66,6 +66,8 @@ egui = { workspace = true, features = ["default_fonts", "monochrome_emoji_fonts"
 # Synthetic raw files for the open-time Camera Raw dialog tests.
 localraster-raw = { workspace = true, features = ["testgen"] }
 egui_kittest = { workspace = true, features = ["wgpu", "snapshot", "eframe"] }
+# Keyboard-reach test: Tab reaches every enabled input widget of every screen. Source: local-libs.
+craft-a11y = { path = "../../libs/craft-libs/crates/a11y" }
 # Benchmark helpers for the `--json` benches `cargo xtask perf` runs (in-process RSS, percentiles).
 localraster-testkit = { workspace = true }
 # examples/perf_scenarios.rs (a 500-brush .abr for the #210 import row) and large_file_bench.rs
