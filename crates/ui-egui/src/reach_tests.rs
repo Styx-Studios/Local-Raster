@@ -124,6 +124,11 @@ fn walk(screen: &Screen) -> Vec<String> {
     // kittest's own check (a widget without an accessible name) panics: kept as a finding, so one
     // run lists every screen that has a problem
     let walked = catch_unwind(AssertUnwindSafe(|| {
+        // The Type tool's font menus are one disabled placeholder while the system fonts are scanned on a
+        // background thread, and become two menus when the scan ends (`type_tool::fonts_ready`). A scan
+        // that ends in the middle of a walk swaps the controls under it and the focus is lost (seen on the
+        // Windows runner, where the scan is slow). Waiting for it here walks the screen as it is in use.
+        let _ = localraster_text::shared();
         let mut h: Harness<'static, LocalRasterApp> = Harness::builder().with_size(SIZE).with_max_steps(64).build_eframe(|cc| {
             LocalRasterApp::setup_context(&cc.egui_ctx, crate::theme::ThemeKind::ProMedium);
             let mut app =
