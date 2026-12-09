@@ -56,12 +56,8 @@ subst Local App => Local Raster
 +          py=python3
 +          "$py" -c 'import sys' > /dev/null 2>&1 || py=python
 +          meta="$(cargo metadata --no-deps --format-version 1)"
-+          # Windows: the runner's python prints
-+ and mapfile only strips the
-+.
-+          mapfile -t members < <("$py" -c 'import json,sys; print("
-+".join(p["name"] for p in json.load(sys.stdin)["packages"]))' <<< "$meta" | tr -d '
-+')
++          # Windows: the runner's python prints \r\n and mapfile only strips the \n.
++          mapfile -t members < <("$py" -c 'import json,sys; print("\n".join(p["name"] for p in json.load(sys.stdin)["packages"]))' <<< "$meta" | tr -d '\r')
 +          args=()
 +          for member in "${members[@]}"; do args+=(-p "$member"); done
 +          cargo +nightly fmt "${args[@]}" -- --check
