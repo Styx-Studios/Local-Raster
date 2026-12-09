@@ -26,11 +26,15 @@ Bugfix e feature vão **direto na fonte única** — repo `Styx-Studios/local-li
 
 ## winprint vendored
 
-`libs/winprint.rs` is `storytold/winprint.rs` at about `d1dc3c2` (the merge of #1, before the 2026-11 PDF-stream,
-job-resolution and ticket fixes), formatted with our rustfmt settings. `6758393` entered apart from that rev: the PDFium
-download's build-dependencies are optional behind the `pdfium` feature and `build.rs` is the upstream one. The app
-uses `winprint` through `craft-print` with `default-features = false`, so `reqwest`, `sigstore-*` and `aws-lc-sys`
-are not compiled; `deny.toml` bans `aws-lc-*` and `ring`.
+`libs/winprint.rs` is `storytold/winprint.rs` at `f084d35`, byte for byte (the upstream's formatting), the same tree
+as in Local Sheets and Local Vector (Local PDF has the same content). What came in with it: PDF job by stream (`17f5f1e`, `b334ebb`, `03a4fb6`,
+`800a6f9`), page rendered at the job's resolution (`6f3012d`), multi-thread Direct2D factory (`f256775`), XML ticket
+(`2390a37`, `cbffb07`), `PrintTicket::from_dev_mode` and `PrinterDevice::is_xps_driver` unused for now (`8ae097e`,
+`bc06a7c`), the teardown of the tests' file ports (`f084d35`) and the PDFium download's build-dependencies optional
+behind the `pdfium` feature (`6758393`). Left out: the upstream's CI, StepSecurity and Harden-Runner commits
+(`.github/workflows/` stays at `c32b8e7` and `675a33c`) and `crates/gdi/Cargo.lock`. The app uses `winprint` through
+`craft-print` with `default-features = false`, so `reqwest`, `sigstore-*` and `aws-lc-sys` are not compiled;
+`deny.toml` bans `aws-lc-*` and `ring`.
 
 ## Registro de sync
 
