@@ -71,11 +71,22 @@ jobs:
         run: echo "CARGO_PROFILE_DEV_DEBUG=0" >> $env:GITHUB_ENV
       - name: Formatação (nightly; só o nosso código — libs/ e assets/craft-fonts mantêm o estilo de origem)
         shell: bash
-        # Escopo = membros do workspace (o mesmo que o `cargo xtask ci` do upstream gateia).
-        # O gate por `git ls-files` do piloto não escala: ~2.100 arquivos estouram o limite
-        # de linha de comando do Windows no rustfmt, e pegava árvores vendored (assets/craft-fonts)
-        # e arquivos fora de targets (fuzz/, examples/) que nem o upstream formata.
-        run: cargo +nightly fmt --all -- --check
+        # Scope = the workspace members, the same as `cargo xtask ci`. `cargo fmt --all` also reaches the
+        # path dependencies (libs/egui, libs/winit, libs/craft-libs, libs/winprint.rs), which are forks
+        # kept byte for byte in their upstream style, so the members are listed through `cargo metadata`.
+        run: |
+          set -euo pipefail
+          py=python3
+          "$py" -c 'import sys' > /dev/null 2>&1 || py=python
+          meta="$(cargo metadata --no-deps --format-version 1)"
+          # Windows: the runner's python prints 
+ and mapfile only strips the 
+.
+          mapfile -t members < <("$py" -c 'import json,sys; print("
+".join(p["name"] for p in json.load(sys.stdin)["packages"]))' <<< "$meta" | tr -d '')
+          args=()
+          for member in "${members[@]}"; do args+=(-p "$member"); done
+          cargo +nightly fmt "${args[@]}" -- --check
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master (2026-11-15)
         with:
           toolchain: stable
