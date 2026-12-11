@@ -102,7 +102,9 @@ pub(super) fn turn_driver(app: &mut LocalRasterApp, f: &mut Map<String, Value>, 
     if let (Some(h), Some(o)) = (f.get("printerSettings").cloned(), q.as_object_mut()) {
         o.insert("printerSettings".into(), h);
     }
-    match localraster_engine::print_cmds::try_with_spooler(|| app.session.execute("file.print.page", q)) {
+    // Off the UI thread, where a printer DC can fail with 995 (`try_with_spooler_off_thread`).
+    let session = &mut app.session;
+    match localraster_engine::print_cmds::try_with_spooler_off_thread(|| session.execute("file.print.page", q)) {
         Some(Ok(r)) => take_turned_page(f, &r),
         Some(Err(e)) => {
             f.insert("__pageError".into(), json!(e.to_string()));
@@ -137,7 +139,8 @@ pub(super) fn take_turned_page(f: &mut Map<String, Value>, r: &Value) {
 pub(super) fn driver_page(f: &mut Map<String, Value>) -> bool {
     let printer = s(f, "printer", "");
     let settings = f.get("printerSettings").and_then(Value::as_str).and_then(|h| craft_print::rgb::DevMode::from_hex(h).ok());
-    match localraster_engine::print_cmds::try_with_spooler(|| craft_print::rgb::page(&printer, settings.as_ref())) {
+    // Off the UI thread, where a printer DC can fail with 995 (`try_with_spooler_off_thread`).
+    match localraster_engine::print_cmds::try_with_spooler_off_thread(|| craft_print::rgb::page(&printer, settings.as_ref())) {
         Some(Ok(pg)) => {
             f.insert("paper".into(), json!([pg.paper.0, pg.paper.1]));
             f.insert("printable".into(), json!([pg.printable.0, pg.printable.1, pg.printable.2, pg.printable.3]));

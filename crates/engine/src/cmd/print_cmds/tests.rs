@@ -796,6 +796,43 @@ fn a_thread_holding_the_spooler_does_not_wait_for_itself() {
     assert_eq!(answers, (7, Some(Some(8)), Some(json!("Office"))));
 }
 
+/// The Print dialog's driver calls run on a thread of their own, which holds the spooler for them
+/// (so the driver call can take it again), and the caller gets the answer.
+#[test]
+fn driver_calls_off_the_ui_thread_run_on_another_thread_holding_the_spooler() {
+    let caller = std::thread::current().id();
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let answer = try_with_spooler_off_thread(|| (std::thread::current().id(), HOLDING.get(), with_spooler(|| 9)));
+        done.send(answer).unwrap();
+    });
+    // Bounded, so a call that waits for the lock it holds fails the test rather than hanging it.
+    let answer = finished.recv_timeout(std::time::Duration::from_secs(30)).expect("the driver call waited for itself");
+    // Another test may hold the spooler for a moment: then the dialog's "busy" answer, None.
+    if let Some((thread, held, nested)) = answer {
+        assert_ne!(thread, caller);
+        assert!(held, "the driver call ran without the spooler");
+        assert_eq!(nested, 9);
+    }
+}
+
+/// A caller already holding the spooler runs the call itself (a new thread could not take the
+/// lock), and a panic in the driver call reaches the caller.
+#[test]
+fn driver_calls_off_the_ui_thread_keep_the_holders_answer_and_panics() {
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let here = std::thread::current().id();
+        let nested = with_spooler(|| try_with_spooler_off_thread(|| std::thread::current().id() == here));
+        done.send(nested).unwrap();
+    });
+    let nested = finished.recv_timeout(std::time::Duration::from_secs(30)).expect("a thread holding the spooler waited for itself");
+    assert_eq!(nested, Some(true));
+    let panicked = std::panic::catch_unwind(|| try_with_spooler_off_thread::<()>(|| panic!("a driver call panicked")));
+    assert!(panicked.is_err());
+    assert_eq!(with_spooler(|| 7), 7);
+}
+
 /// While another thread is in the spooler (a print job being handed over, Print Settings…), the
 /// Print dialog's listings return at once with the last lists this process got.
 #[test]

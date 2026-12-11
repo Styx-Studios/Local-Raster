@@ -135,6 +135,25 @@ pub fn try_with_spooler<T>(f: impl FnOnce() -> T) -> Option<T> {
     Some(holding(f))
 }
 
+/// Runs `f` as `try_with_spooler` does, but on a new thread that the caller waits for. For the
+/// UI thread's calls that open a printer device context: on Windows, once the GPU canvas has built
+/// its pipelines on the UI thread (D3D12), `CreateDC` for a printer there can fail with
+/// ERROR_OPERATION_ABORTED (995) every time, while the same call on any other thread succeeds.
+/// Not for the driver's own settings dialog, which needs the UI thread as its owner. A caller that
+/// already holds the lock runs `f` itself, as `try_with_spooler` does: a new thread could not take it.
+pub fn try_with_spooler_off_thread<T: Send>(f: impl FnOnce() -> T + Send) -> Option<T> {
+    if HOLDING.get() {
+        return Some(f());
+    }
+    let job = std::sync::Mutex::new(Some(f));
+    let run = |job: &std::sync::Mutex<Option<_>>| job.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take().and_then(try_with_spooler);
+    std::thread::scope(|s| match std::thread::Builder::new().name("printer driver".into()).spawn_scoped(s, || run(&job)) {
+        Ok(handle) => handle.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+        // No thread to be had: the call on this thread is still better than none.
+        Err(_) => run(&job),
+    })
+}
+
 /// What the Print dialog shows when `try_with_spooler` finds the lock held.
 pub const SPOOLER_BUSY: &str = "the printer driver is busy with another print; try again when it finishes";
 
