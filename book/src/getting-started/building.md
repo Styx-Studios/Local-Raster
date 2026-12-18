@@ -15,7 +15,7 @@ cargo run -p localraster-cli -- --help
 The standard repository gates are:
 
 ```sh
-cargo fmt --all -- --check
+cargo xtask fmt
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo xtask layers

@@ -25,17 +25,8 @@ subst Local App => Local Raster
 +              libxi-dev libgl1-mesa-dev mesa-vulkan-drivers fonts-dejavu-core && ok=1 && break
              echo "apt: attempt $try failed - the next one skips the regional mirror of the runner"
 
-@@ ci.yml | rustfmt runs on nightly (the upstream rustfmt.toml uses nightly options); stable is installed next for clippy
-         with:
--          toolchain: stable
--          components: rustfmt, clippy
-+          toolchain: nightly
-+          components: rustfmt
-       # Only main saves the cache; branches and PRs read main's (they do not fill the 10 GB quota with
-
-@@ ci.yml | upstream-derived gates: nightly rustfmt over workspace members, clippy over default members, tests run with printing disabled (no spooler hangs); P5 (faster CI): no debug info in the workspace crates on Windows, tests through nextest (parallel across test binaries) and doctests in a step of their own
+@@ ci.yml | P5 (faster CI): no debug info in the workspace crates on Windows
            save-if: ${{ github.ref == 'refs/heads/main' }}
--      - name: Formatting (workspace members only - libs/ and assets/craft-fonts keep their upstream style)
 +      # The workspace crates build without debug info on Windows: linking the test binaries with line
 +      # tables (and writing their PDBs) is a large share of the test build there. A panic still names
 +      # its file and line, and a backtrace still names functions; local builds keep Cargo.toml's line
@@ -45,26 +36,9 @@ subst Local App => Local Raster
 +        if: runner.os == 'Windows'
 +        shell: pwsh
 +        run: echo "CARGO_PROFILE_DEV_DEBUG=0" >> $env:GITHUB_ENV
-+      - name: Formatação (nightly; só o nosso código — libs/ e assets/craft-fonts mantêm o estilo de origem)
-         shell: bash
--        run: cargo xtask fmt
-+        # Scope = the workspace members, the same as `cargo xtask ci`. `cargo fmt --all` also reaches the
-+        # path dependencies (libs/egui, libs/winit, libs/craft-libs, libs/winprint.rs), which are forks
-+        # kept byte for byte in their upstream style, so the members are listed through `cargo metadata`.
-+        run: |
-+          set -euo pipefail
-+          py=python3
-+          "$py" -c 'import sys' > /dev/null 2>&1 || py=python
-+          meta="$(cargo metadata --no-deps --format-version 1)"
-+          # Windows: the runner's python prints \r\n and mapfile only strips the \n.
-+          mapfile -t members < <("$py" -c 'import json,sys; print("\n".join(p["name"] for p in json.load(sys.stdin)["packages"]))' <<< "$meta" | tr -d '\r')
-+          args=()
-+          for member in "${members[@]}"; do args+=(-p "$member"); done
-+          cargo +nightly fmt "${args[@]}" -- --check
-+      - uses: dtolnay/rust-toolchain@<ref>
-+        with:
-+          toolchain: stable
-+          components: rustfmt, clippy
+       - name: Formatting (workspace members only - libs/ and assets/craft-fonts keep their upstream style)
+
+@@ ci.yml | upstream-derived gates: clippy over default members, tests run with printing disabled (no spooler hangs); P5 (faster CI): tests through nextest (parallel across test binaries) and doctests in a step of their own
        - name: Clippy
 -        run: cargo clippy --locked --workspace --all-targets --keep-going -- -D warnings
 +        run: cargo clippy --locked --all-targets -- -D warnings

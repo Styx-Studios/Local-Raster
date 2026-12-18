@@ -26,6 +26,7 @@ usage: cargo xtask <command>
 commands:
   layers          enforce the crate dependency layering (docs/architecture.md §3)
   test            workspace tests (cargo nextest when installed, else cargo test), then doctests
+  fmt             fmt --check for the workspace's own packages (never the vendored trees in libs/)
   wix             the Windows installer sources still build with WiX (local-libs wix-check;
                   Windows only; also first in `ci`)
   ci              the CI gate: fmt --check, clippy -D warnings, layers, scorecard --check, tests, cargo-deny, local-libs mirrors
@@ -82,6 +83,7 @@ fn main() -> ExitCode {
     let rest: Vec<&str> = args.iter().skip(1).map(String::as_str).collect();
     let result = match args.first().map(String::as_str) {
         Some("layers") => cmd_layers(),
+        Some("fmt") => cmd_fmt(),
         Some("test") => cmd_test().and_then(|()| cmd_doctest()),
         Some("ci") => wix_check::around(cmd_ci),
         Some("wix") => wix_check::run(),
@@ -233,8 +235,7 @@ fn cmd_parity() -> Result<(), String> {
 }
 
 /// The workspace's own package names, for the `fmt` gate: the vendored trees under `libs/` and
-/// `assets/craft-fonts/` keep their origin formatting style, so they are never formatted here
-/// (the CI's per-file gate skips them for the same reason).
+/// `assets/craft-fonts/` keep their origin formatting style, so they are never formatted here.
 fn workspace_packages() -> Result<Vec<String>, String> {
     let out = cargo().args(["metadata", "--no-deps", "--format-version", "1"]).output().map_err(|e| format!("cargo metadata: failed to spawn: {e}"))?;
     if !out.status.success() {
@@ -253,26 +254,25 @@ fn workspace_packages() -> Result<Vec<String>, String> {
     Ok(names)
 }
 
+/// `cargo xtask fmt`: checks the formatting of the workspace's own packages. `cargo fmt --all` also
+/// formats the local path dependencies under `libs/` (in their origin style) and walks the vendored
+/// craft-libs workspace, whose `crates/menu` manifest it cannot parse. The CI runs this same command,
+/// so the gate and the local check cover the same files.
+fn cmd_fmt() -> Result<(), String> {
+    let members = workspace_packages()?;
+    let mut c = cargo();
+    c.arg("fmt");
+    for name in &members {
+        c.args(["-p", name]);
+    }
+    c.args(["--", "--check"]);
+    run(c, "cargo fmt -p <workspace packages> -- --check")
+}
+
 fn cmd_ci() -> Result<(), String> {
     type Step = (&'static str, Box<dyn Fn() -> Result<(), String>>);
     let steps: Vec<Step> = vec![
-        (
-            "fmt",
-            Box::new(|| {
-                // `cargo fmt --all` also formats the local path dependencies under `libs/` (in
-                // their origin style) and walks the vendored craft-libs workspace, whose
-                // `crates/menu` manifest it cannot parse. Format the workspace's own packages
-                // only — the same scope as the CI's per-file gate.
-                let members = workspace_packages()?;
-                let mut c = cargo();
-                c.arg("fmt");
-                for name in &members {
-                    c.args(["-p", name]);
-                }
-                c.args(["--", "--check"]);
-                run(c, "cargo fmt -p <workspace packages> -- --check")
-            }),
-        ),
+        ("fmt", Box::new(cmd_fmt)),
         (
             "clippy",
             Box::new(|| {
