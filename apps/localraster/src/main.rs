@@ -35,6 +35,7 @@ mod app_icon;
 mod apple_events;
 mod caps_lock;
 mod caption_style;
+mod control_auth;
 mod control_server;
 mod crash_guard;
 mod cursor;
@@ -299,21 +300,17 @@ fn control_setup(
             std::process::exit(2);
         }
     };
-    let (supplied, token_file) = (auth.control_token, auth.control_token_file);
-    let token = match localraster_automation::security::server_token(supplied.as_deref(), token_file.as_deref()) {
-        Ok(token) => token,
+    let bound = listener.local_addr().map_or(port, |a| a.port());
+    let token = match control_auth::control_auth(bound, auth, None) {
+        Ok((token, notice)) => {
+            eprintln!("{notice}");
+            token
+        }
         Err(e) => {
             eprintln!("localraster: cannot configure control authentication: {e}");
             std::process::exit(2);
         }
     };
-    if let Some(path) = token_file {
-        eprintln!("localraster: control token file: {}", path.display());
-    } else if supplied.is_none() {
-        eprintln!("localraster: control token: {token}");
-    } else {
-        eprintln!("localraster: using supplied control token");
-    }
     let workspace = match automation.workspace() {
         Ok(workspace) => workspace,
         Err(error) => {

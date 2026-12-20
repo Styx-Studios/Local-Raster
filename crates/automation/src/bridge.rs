@@ -5,6 +5,8 @@
 //! (which closes idle control connections after
 //! [`IO_TIMEOUT`](crate::security::IO_TIMEOUT)) may already have closed it.
 
+use std::future::Future;
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -126,7 +128,7 @@ impl BridgeClient {
             *guard = None;
         }
         if guard.is_none() {
-            let s = tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(&self.addr))
+            let s = tokio::time::timeout(Duration::from_secs(5), connect_loopback(&self.addr))
                 .await
                 .map_err(|_| Failure::NotSent(format!("timed out connecting to {}", self.addr)))?
                 .map_err(|e| {
@@ -185,6 +187,28 @@ impl BridgeClient {
             }
         }
     }
+}
+
+/// Resolve `addr` once and connect to the first address that takes the connection.
+async fn connect_loopback(addr: &str) -> std::io::Result<TcpStream> {
+    let addrs = tokio::net::lookup_host(addr).await?;
+    connect_first(addr, addrs, TcpStream::connect::<SocketAddr>).await
+}
+
+/// The first of `addrs` that `connect` reaches.
+async fn connect_first<T, F, Fut>(label: &str, addrs: impl IntoIterator<Item = SocketAddr>, mut connect: F) -> std::io::Result<T>
+where
+    F: FnMut(SocketAddr) -> Fut,
+    Fut: Future<Output = std::io::Result<T>>,
+{
+    let mut last = None;
+    for sa in addrs {
+        match connect(sa).await {
+            Ok(s) => return Ok(s),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(last.unwrap_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, format!("cannot resolve {label}"))))
 }
 
 /// How a single attempt failed, deciding the retry and the wording above.
@@ -249,5 +273,76 @@ mod tests {
     fn idle_reconnect_stays_below_the_app_idle_cutoff() {
         // Reconnecting later than IO_TIMEOUT would send into a socket the app dropped.
         assert!(IDLE_RECONNECT < IO_TIMEOUT);
+    }
+
+    fn runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
+    }
+
+    /// Documentation addresses (RFC 5737, RFC 3849): nothing is ever sent to them.
+    fn outside(port: u16) -> [SocketAddr; 2] {
+        [SocketAddr::from(([192, 0, 2, 5], port)), SocketAddr::new("2001:db8::1".parse().unwrap(), port)]
+    }
+
+    /// A loopback port nothing listens on.
+    fn closed_port() -> u16 {
+        std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    }
+
+    /// Connects for real only to loopback, and records every address it was asked for.
+    async fn guarded(sa: SocketAddr) -> std::io::Result<TcpStream> {
+        if sa.ip().is_loopback() { TcpStream::connect(sa).await } else { Err(std::io::Error::other(format!("test refused to leave the machine for {sa}"))) }
+    }
+
+    /// The token is written to every new connection, so an address that is not this machine's
+    /// (a `localhost` sent elsewhere by the hosts file, say) is never even connected to.
+    #[test]
+    fn an_address_outside_this_machine_is_never_connected_to() {
+        let mut tried = Vec::new();
+        let result = runtime().block_on(connect_first("example:7878", outside(7878), |sa| {
+            tried.push(sa);
+            guarded(sa)
+        }));
+        assert!(tried.is_empty(), "connected to {tried:?}");
+        let err = result.err().unwrap();
+        assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied, "{err}");
+        assert!(err.to_string().contains("loopback only"), "{err}");
+    }
+
+    /// In a mixed list only the loopback address is tried, and its real failure is the error
+    /// reported, wherever the skipped addresses fall.
+    #[test]
+    fn a_mixed_list_tries_only_loopback_and_keeps_its_real_error() {
+        let port = closed_port();
+        let refused = SocketAddr::from(([127, 0, 0, 1], port));
+        let [v4, v6] = outside(port);
+        for addrs in [vec![v4, refused, v6], vec![refused, v4], vec![v6, refused]] {
+            let mut tried = Vec::new();
+            let result = runtime().block_on(connect_first("mixed", addrs.clone(), |sa| {
+                tried.push(sa);
+                guarded(sa)
+            }));
+            assert_eq!(tried, vec![refused], "{addrs:?}");
+            let err = result.err().unwrap();
+            assert_eq!(err.kind(), std::io::ErrorKind::ConnectionRefused, "{addrs:?}: {err}");
+        }
+    }
+
+    /// Loopback still connects.
+    #[test]
+    fn a_loopback_address_connects() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let stream = runtime().block_on(connect_loopback(&addr.to_string())).unwrap();
+        assert_eq!(stream.peer_addr().unwrap(), addr);
+        let (_, from) = listener.accept().unwrap();
+        assert_eq!(from, stream.local_addr().unwrap());
+    }
+
+    /// Nothing resolved, or nothing left after the skip: a clear error, not a panic.
+    #[test]
+    fn an_empty_list_is_an_error() {
+        let err = runtime().block_on(connect_first("nowhere", Vec::new(), guarded)).err().unwrap();
+        assert_eq!(err.kind(), std::io::ErrorKind::NotFound, "{err}");
     }
 }
