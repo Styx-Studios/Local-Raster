@@ -42,6 +42,27 @@ pub struct BridgeClient {
     next_id: AtomicU64,
     timeout: Duration,
     idle_reconnect: Duration,
+    net: Net,
+}
+
+type NetFuture<T> = std::pin::Pin<Box<dyn Future<Output = std::io::Result<T>> + Send>>;
+
+/// How the client resolves its address and opens a connection to one resolved address. Tests
+/// swap these to see which addresses the loopback check lets through; the check itself
+/// ([`connect_first`]) always sits between the two.
+#[derive(Clone)]
+pub(crate) struct Net {
+    resolve: std::sync::Arc<dyn Fn(String) -> NetFuture<Vec<SocketAddr>> + Send + Sync>,
+    connect: std::sync::Arc<dyn Fn(SocketAddr) -> NetFuture<TcpStream> + Send + Sync>,
+}
+
+impl Default for Net {
+    fn default() -> Self {
+        Net {
+            resolve: std::sync::Arc::new(|addr| Box::pin(async move { Ok(tokio::net::lookup_host(addr).await?.collect()) })),
+            connect: std::sync::Arc::new(|sa| Box::pin(TcpStream::connect(sa))),
+        }
+    }
 }
 
 impl BridgeClient {
@@ -62,7 +83,15 @@ impl BridgeClient {
             next_id: AtomicU64::new(1),
             timeout: DEFAULT_CALL_TIMEOUT,
             idle_reconnect: IDLE_RECONNECT,
+            net: Net::default(),
         })
+    }
+
+    /// Resolve and connect through `net` instead of the system's resolver and sockets.
+    #[cfg(test)]
+    pub(crate) fn with_net(mut self, net: Net) -> Self {
+        self.net = net;
+        self
     }
 
     pub fn with_timeout(mut self, t: Duration) -> Self {
@@ -128,7 +157,7 @@ impl BridgeClient {
             *guard = None;
         }
         if guard.is_none() {
-            let s = tokio::time::timeout(Duration::from_secs(5), connect_loopback(&self.addr))
+            let s = tokio::time::timeout(Duration::from_secs(5), connect_loopback(&self.addr, &self.net))
                 .await
                 .map_err(|_| Failure::NotSent(format!("timed out connecting to {}", self.addr)))?
                 .map_err(|e| {
@@ -196,9 +225,9 @@ impl BridgeClient {
 /// Resolve `addr` once and connect to the first loopback address that takes the connection. The
 /// connection goes to the resolved address itself, so nothing is resolved again between the
 /// check and the connect.
-async fn connect_loopback(addr: &str) -> std::io::Result<TcpStream> {
-    let addrs = tokio::net::lookup_host(addr).await?;
-    connect_first(addr, addrs, TcpStream::connect::<SocketAddr>).await
+async fn connect_loopback(addr: &str, net: &Net) -> std::io::Result<TcpStream> {
+    let addrs = (net.resolve)(addr.to_owned()).await?;
+    connect_first(addr, addrs, |sa| (net.connect)(sa)).await
 }
 
 /// The first of `addrs` that `connect` reaches. The token is written to every new connection,
@@ -349,10 +378,106 @@ mod tests {
     fn a_loopback_address_connects() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        let stream = runtime().block_on(connect_loopback(&addr.to_string())).unwrap();
+        let stream = runtime().block_on(connect_loopback(&addr.to_string(), &Net::default())).unwrap();
         assert_eq!(stream.peer_addr().unwrap(), addr);
         let (_, from) = listener.accept().unwrap();
         assert_eq!(from, stream.local_addr().unwrap());
+    }
+
+    const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    /// A one-connection stand-in for the app on loopback: it answers the `auth` line and one
+    /// request, and hands back every line it received.
+    fn fake_app() -> (u16, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{BufRead as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        listener.set_nonblocking(true).unwrap();
+        let handle = std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(3);
+            let stream = loop {
+                match listener.accept() {
+                    Ok((s, _)) => break s,
+                    Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
+                    Err(_) => return Vec::new(),
+                }
+            };
+            stream.set_nonblocking(false).unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+            let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
+            let mut writer = stream;
+            let mut lines = Vec::new();
+            for _ in 0..2 {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                    break;
+                }
+                let id = serde_json::from_str::<Value>(&line).unwrap()["id"].clone();
+                writeln!(writer, "{}", json!({"id": id, "ok": true, "result": {"seen": true}})).unwrap();
+                lines.push(line);
+            }
+            lines
+        });
+        (port, handle)
+    }
+
+    /// A [`Net`] whose resolver answers `addrs` and whose connector records each address it is
+    /// handed, connecting for real only on loopback.
+    fn scripted(addrs: Vec<SocketAddr>, tried: std::sync::Arc<std::sync::Mutex<Vec<SocketAddr>>>) -> Net {
+        Net {
+            resolve: std::sync::Arc::new(move |_| {
+                let addrs = addrs.clone();
+                Box::pin(async move { Ok(addrs) })
+            }),
+            connect: std::sync::Arc::new(move |sa| {
+                tried.lock().unwrap().push(sa);
+                Box::pin(guarded(sa))
+            }),
+        }
+    }
+
+    /// The client itself goes through the check: with `localhost` resolved off the machine, no
+    /// address is tried and the app listening on loopback never sees the token.
+    #[test]
+    fn the_client_never_sends_the_token_to_an_address_off_the_machine() {
+        let (port, app) = fake_app();
+        let tried = std::sync::Arc::default();
+        let client = BridgeClient::new(format!("localhost:{port}"), TOKEN).unwrap().with_net(scripted(outside(port).to_vec(), std::sync::Arc::clone(&tried)));
+        let err = runtime().block_on(client.call("methods", json!({}))).err().unwrap();
+        assert!(err.to_string().contains("loopback only"), "{err}");
+        assert!(tried.lock().unwrap().is_empty(), "tried {:?}", tried.lock().unwrap());
+        assert!(app.join().unwrap().is_empty(), "the app received a connection");
+    }
+
+    /// In a mixed resolution the client connects only to the loopback address, and the token
+    /// reaches the app there.
+    #[test]
+    fn the_client_connects_only_to_the_loopback_address_it_resolved() {
+        let (port, app) = fake_app();
+        let tried = std::sync::Arc::default();
+        let local = SocketAddr::from(([127, 0, 0, 1], port));
+        let [v4, v6] = outside(port);
+        let client = BridgeClient::new(format!("localhost:{port}"), TOKEN).unwrap().with_net(scripted(vec![v4, local, v6], std::sync::Arc::clone(&tried)));
+        let result = runtime().block_on(client.call("methods", json!({}))).unwrap();
+        assert_eq!(result["seen"], true);
+        assert_eq!(*tried.lock().unwrap(), vec![local]);
+        let lines = app.join().unwrap();
+        assert!(lines.first().is_some_and(|l| l.contains(TOKEN) && l.contains(AUTH_METHOD)), "{lines:?}");
+    }
+
+    /// A real connect to loopback refused with `PermissionDenied` (a firewall or antivirus
+    /// blocking loopback) is reported as a failed connection to the app, with the address and
+    /// the hint, not as an address that was skipped.
+    #[test]
+    fn a_permission_denied_from_a_real_connect_keeps_the_app_hint() {
+        let net = Net {
+            resolve: std::sync::Arc::new(|_| Box::pin(async { Ok(vec![SocketAddr::from(([127, 0, 0, 1], 7878))]) })),
+            connect: std::sync::Arc::new(|_| Box::pin(async { Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "access denied")) })),
+        };
+        let client = BridgeClient::new("127.0.0.1:7878", TOKEN).unwrap().with_net(net);
+        let err = runtime().block_on(client.call("methods", json!({}))).err().unwrap().to_string();
+        assert!(err.contains("cannot connect to 127.0.0.1:7878") && err.contains("localraster --control <port>"), "{err}");
+        assert!(!err.contains("loopback only"), "{err}");
     }
 
     /// Nothing resolved, or nothing left after the skip: a clear error, not a panic.
