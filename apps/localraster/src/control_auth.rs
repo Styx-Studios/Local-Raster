@@ -102,6 +102,51 @@ mod tests {
         assert_eq!(folder, 0o700);
     }
 
+    /// A world-readable leftover is replaced by an owner-only file, not reused with its mode.
+    #[cfg(unix)]
+    #[test]
+    fn a_loose_leftover_is_replaced_by_a_private_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_dir("loose");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("control-47008.token");
+        std::fs::write(&path, "stale").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let (token, _) = control_auth(47_008, generated(), Some(&dir)).unwrap();
+        let meta = std::fs::symlink_metadata(&path).unwrap();
+        let written = std::fs::read_to_string(&path).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(meta.file_type().is_file());
+        assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+        assert_eq!(written.trim(), token);
+    }
+
+    /// A leftover that is a link to a file elsewhere is replaced by a regular file; the link's
+    /// target is neither written nor removed.
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_leftover_is_replaced_and_its_target_left_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_dir("linked");
+        let outside = temp_dir("linked-target");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let target = outside.join("victim.txt");
+        std::fs::write(&target, "keep me").unwrap();
+        let path = dir.join("control-47009.token");
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        let (token, _) = control_auth(47_009, generated(), Some(&dir)).unwrap();
+        let meta = std::fs::symlink_metadata(&path).unwrap();
+        let written = std::fs::read_to_string(&path).unwrap_or_default();
+        let victim = std::fs::read_to_string(&target).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&outside);
+        assert!(meta.file_type().is_file(), "a regular file, not the link");
+        assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+        assert_eq!(written.trim(), token);
+        assert_eq!(victim, "keep me");
+    }
+
     /// A file left by an earlier run (possibly with looser permissions) is replaced.
     #[test]
     fn a_leftover_token_file_is_replaced() {
