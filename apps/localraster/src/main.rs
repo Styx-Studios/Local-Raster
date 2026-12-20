@@ -301,7 +301,7 @@ fn control_setup(
         }
     };
     let bound = listener.local_addr().map_or(port, |a| a.port());
-    let token = match control_auth::control_auth(bound, auth, None) {
+    let token = match control_auth::control_auth(bound, auth, localraster_automation::security::generated_token_dir().as_deref()) {
         Ok((token, notice)) => {
             eprintln!("{notice}");
             token

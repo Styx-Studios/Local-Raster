@@ -359,7 +359,14 @@ const TCP_IDLE_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// Serve authenticated JSON lines on a loopback TCP address with one shared session.
 /// Refuses non-loopback addresses, caps connections and request bytes, and closes the listener
 /// after an idle period with no connections. Active clients are never evicted by this timer.
-pub fn serve_tcp(addr: &str, h: Arc<Mutex<Headless>>, token: String, ready: impl FnOnce(std::net::SocketAddr)) -> Result<(), AutomationError> {
+/// `ready` runs once the listener is bound, before any connection is served; its error stops the
+/// server.
+pub fn serve_tcp(
+    addr: &str,
+    h: Arc<Mutex<Headless>>,
+    token: String,
+    ready: impl FnOnce(std::net::SocketAddr) -> Result<(), AutomationError>,
+) -> Result<(), AutomationError> {
     serve_tcp_until_idle(addr, h, token, ready, TCP_IDLE_TIMEOUT)
 }
 
@@ -367,7 +374,7 @@ fn serve_tcp_until_idle(
     addr: &str,
     h: Arc<Mutex<Headless>>,
     token: String,
-    ready: impl FnOnce(std::net::SocketAddr),
+    ready: impl FnOnce(std::net::SocketAddr) -> Result<(), AutomationError>,
     idle: Duration,
 ) -> Result<(), AutomationError> {
     let listener = TcpListener::bind(addr).map_err(|e| AutomationError::Io(format!("bind {addr}: {e}")))?;
@@ -376,7 +383,7 @@ fn serve_tcp_until_idle(
         return Err(bad(format!("{addr} is not a loopback address")));
     }
     listener.set_nonblocking(true).map_err(|e| AutomationError::Io(e.to_string()))?;
-    ready(local);
+    ready(local)?;
     let limiter = ConnectionLimiter::new(MAX_CONNECTIONS);
     let token = Arc::new(token);
     let active = Arc::new(AtomicUsize::new(0));

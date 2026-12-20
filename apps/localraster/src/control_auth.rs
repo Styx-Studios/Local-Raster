@@ -6,17 +6,21 @@ use localraster_automation::AutomationError;
 use localraster_automation::args::ControlArgs;
 use localraster_automation::security;
 
-/// The token for the control server on `port`, and the line to print on standard error.
-pub(crate) fn control_auth(port: u16, auth: ControlArgs, _generated_dir: Option<&Path>) -> Result<(String, String), AutomationError> {
+/// The token for the control server on `port`, and the line to print on standard error, which
+/// never holds the token. With no token or token file given, a fresh token is kept in a private
+/// file in `generated_dir` ([`security::generated_token_dir`]) and the line names that file; a
+/// token that cannot be kept is an error, so no one is left without a way to read it.
+pub(crate) fn control_auth(port: u16, auth: ControlArgs, generated_dir: Option<&Path>) -> Result<(String, String), AutomationError> {
     let (supplied, token_file) = (auth.control_token, auth.control_token_file);
-    let _ = port;
+    if supplied.is_none() && token_file.is_none() {
+        let token = security::generate_token()?;
+        let path = security::keep_generated_token(generated_dir, port, &token)?;
+        return Ok((token, format!("localraster: control token file: {}", path.display())));
+    }
     let token = security::server_token(supplied.as_deref(), token_file.as_deref())?;
-    let notice = if let Some(path) = token_file {
-        format!("localraster: control token file: {}", path.display())
-    } else if supplied.is_none() {
-        format!("localraster: control token: {token}")
-    } else {
-        "localraster: using supplied control token".to_owned()
+    let notice = match token_file {
+        Some(path) => format!("localraster: control token file: {}", path.display()),
+        None => "localraster: using supplied control token".to_owned(),
     };
     Ok((token, notice))
 }

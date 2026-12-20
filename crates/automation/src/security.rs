@@ -2,7 +2,7 @@
 
 use std::fs::OpenOptions;
 use std::io::{BufRead, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -178,6 +178,50 @@ fn create_token_file(path: &Path, token: &str) -> Result<(), AutomationError> {
     }
     let mut file = options.open(path).map_err(|e| AutomationError::Io(format!("{}: {e}", path.display())))?;
     writeln!(file, "{token}").map_err(|e| AutomationError::Io(format!("{}: {e}", path.display())))
+}
+
+/// The private folder a server keeps a token it generated in, by the platform rule `var` reads:
+/// `%USERPROFILE%\.localraster` on Windows; `$XDG_RUNTIME_DIR/localraster` on Unix, else
+/// `~/.cache/localraster`. `None` when the variables name no folder.
+pub fn generated_token_dir_from(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let set = |name: &str| var(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    if cfg!(windows) {
+        Some(set("USERPROFILE")?.join(".localraster"))
+    } else if let Some(run) = set("XDG_RUNTIME_DIR") {
+        Some(run.join("localraster"))
+    } else {
+        Some(set("HOME")?.join(".cache").join("localraster"))
+    }
+}
+
+/// [`generated_token_dir_from`] for this process's environment.
+pub fn generated_token_dir() -> Option<PathBuf> {
+    generated_token_dir_from(|name| std::env::var_os(name))
+}
+
+/// Keep a token the server generated for `port` in `dir` (see [`generated_token_dir`]), so the
+/// token itself is never printed: the folder is made private (mode 0700 on Unix), a file left by
+/// an earlier run is replaced, and the new one is created owner-only (0600). Returns its path,
+/// which a client passes to `--control-token-file`.
+pub fn keep_generated_token(dir: Option<&Path>, port: u16, token: &str) -> Result<PathBuf, AutomationError> {
+    let dir =
+        dir.ok_or_else(|| AutomationError::Io("no user folder to keep the generated control token in; pass --control-token-file or --control-token".into()))?;
+    let io = |what: &Path, e: std::io::Error| AutomationError::Io(format!("{}: {e}", what.display()));
+    std::fs::create_dir_all(dir).map_err(|e| io(dir, e))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(|e| io(dir, e))?;
+    }
+    let path = dir.join(format!("control-{port}.token"));
+    // Replace rather than reuse: a leftover may have looser permissions, or be a link.
+    match std::fs::remove_file(&path) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(io(&path, e)),
+    }
+    create_token_file(&path, token)?;
+    Ok(path)
 }
 
 /// Resolve a server token. With no supplied token or file, a fresh token is returned.
@@ -515,6 +559,25 @@ mod tests {
         assert_eq!(read_token_file(&path).unwrap(), token, "a 0600 token file must be read");
 
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// The folder for a generated token follows the platform rule, from the variables given (the
+    /// test never reads this process's own profile).
+    #[test]
+    fn the_generated_token_folder_follows_the_platform_rule() {
+        fn vars<'a>(set: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<std::ffi::OsString> + 'a {
+            move |name| set.iter().find(|(k, _)| *k == name).map(|(_, v)| std::ffi::OsString::from(v))
+        }
+        let all = [("USERPROFILE", "/profile"), ("XDG_RUNTIME_DIR", "/run/user/1000"), ("HOME", "/home/me")];
+        if cfg!(windows) {
+            assert_eq!(generated_token_dir_from(vars(&all)), Some(PathBuf::from("/profile").join(".localraster")));
+            assert_eq!(generated_token_dir_from(vars(&[("USERPROFILE", ""), ("HOME", "/home/me")])), None);
+        } else {
+            assert_eq!(generated_token_dir_from(vars(&all)), Some(PathBuf::from("/run/user/1000/localraster")));
+            assert_eq!(generated_token_dir_from(vars(&[("XDG_RUNTIME_DIR", ""), ("HOME", "/home/me")])), Some(PathBuf::from("/home/me/.cache/localraster")));
+            assert_eq!(generated_token_dir_from(vars(&[("USERPROFILE", "/profile")])), None);
+        }
+        assert_eq!(generated_token_dir_from(vars(&[])), None);
     }
 
     #[test]

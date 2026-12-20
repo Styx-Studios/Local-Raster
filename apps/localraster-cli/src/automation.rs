@@ -44,14 +44,21 @@ pub(crate) fn serve(a: &ServeArgs, err: &mut dyn Write) -> Result {
             }
             let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port)).to_string();
             let (supplied, token_file) = (a.control.control_token.as_deref(), a.control.control_token_file.as_deref());
-            let token = security::server_token(supplied, token_file)?;
+            // A generated token is kept in a private file named after the bound port (`--port 0`
+            // picks one), and only the file's path is printed, never the token.
+            let generated = supplied.is_none() && token_file.is_none();
+            let token = if generated { security::generate_token()? } else { security::server_token(supplied, token_file)? };
             if let Some(path) = token_file {
                 let _ = writeln!(err, "localraster-cli control token file: {}", path.display());
-            } else if supplied.is_none() {
-                let _ = writeln!(err, "localraster-cli control token: {token}");
             }
+            let kept = token.clone();
             localraster_automation::rpc::serve_tcp(&addr, h, token, |local| {
+                if generated {
+                    let path = security::keep_generated_token(security::generated_token_dir().as_deref(), local.port(), &kept)?;
+                    let _ = writeln!(err, "localraster-cli control token file: {}", path.display());
+                }
                 let _ = writeln!(err, "localraster-cli serving on {local}");
+                Ok(())
             })?;
             Ok(())
         }

@@ -858,7 +858,16 @@ fn idle_tcp_daemon_releases_its_port_but_keeps_active_clients() {
     let (ready_tx, ready_rx) = std::sync::mpsc::channel();
     let (done_tx, done_rx) = std::sync::mpsc::channel();
     let server = std::thread::spawn(move || {
-        let result = serve_tcp_until_idle("127.0.0.1:0", h, TOKEN.to_owned(), move |addr| ready_tx.send(addr).unwrap(), Duration::from_millis(200));
+        let result = serve_tcp_until_idle(
+            "127.0.0.1:0",
+            h,
+            TOKEN.to_owned(),
+            move |addr| {
+                ready_tx.send(addr).unwrap();
+                Ok(())
+            },
+            Duration::from_millis(200),
+        );
         done_tx.send(result).unwrap();
     });
     let addr = ready_rx.recv_timeout(Duration::from_secs(2)).unwrap();
@@ -886,7 +895,10 @@ fn tcp_serves_loopback() {
     let h = Arc::new(Mutex::new(Headless::new()));
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = serve_tcp("127.0.0.1:0", h, TOKEN.into(), move |a| tx.send(a).unwrap());
+        let _ = serve_tcp("127.0.0.1:0", h, TOKEN.into(), move |a| {
+            tx.send(a).unwrap();
+            Ok(())
+        });
     });
     let addr = rx.recv().unwrap();
     let mut s = std::net::TcpStream::connect(addr).unwrap();
@@ -965,7 +977,10 @@ fn tcp_repeat_auth_reports_already_authenticated_and_keeps_serving() {
     let h = Arc::new(Mutex::new(Headless::new()));
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = serve_tcp("127.0.0.1:0", h, TOKEN.into(), move |a| tx.send(a).unwrap());
+        let _ = serve_tcp("127.0.0.1:0", h, TOKEN.into(), move |a| {
+            tx.send(a).unwrap();
+            Ok(())
+        });
     });
     let addr = rx.recv().unwrap();
     let mut s = std::net::TcpStream::connect(addr).unwrap();
@@ -995,7 +1010,10 @@ fn tcp_rejects_requests_before_authentication() {
     let h = Arc::new(Mutex::new(Headless::new()));
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = serve_tcp("127.0.0.1:0", h, TOKEN.into(), move |a| tx.send(a).unwrap());
+        let _ = serve_tcp("127.0.0.1:0", h, TOKEN.into(), move |a| {
+            tx.send(a).unwrap();
+            Ok(())
+        });
     });
     let addr = rx.recv().unwrap();
     let mut s = std::net::TcpStream::connect(addr).unwrap();

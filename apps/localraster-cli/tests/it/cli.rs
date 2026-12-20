@@ -1302,11 +1302,21 @@ fn free_port() -> u16 {
     std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap().local_addr().unwrap().port()
 }
 
-/// `serve` on TCP never exits: read its stderr until it says it is serving (or its stderr closes),
-/// then kill it.
+/// [`serve_tcp_stderr_in`] with a throwaway user folder.
 fn serve_tcp_stderr(cmd: &mut Command) -> String {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let home = tmp(&format!("serve-home-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let err = serve_tcp_stderr_in(cmd, &home);
+    let _ = std::fs::remove_dir_all(&home);
+    err
+}
+
+/// `serve` on TCP never exits: read its stderr until it says it is serving (or its stderr closes),
+/// then kill it. The user folder variables point at `home`, so a generated token is kept there and
+/// never in the real profile.
+fn serve_tcp_stderr_in(cmd: &mut Command, home: &Path) -> String {
     use std::io::Read as _;
-    let mut child = cmd.stdin(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
+    let mut child = cmd.env("USERPROFILE", home).env("HOME", home).env("XDG_RUNTIME_DIR", home).stdin(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
     // Read on a thread, so a `serve` that stays silent with stderr open fails the test after the
     // deadline instead of hanging it.
     let mut stderr = child.stderr.take().unwrap();
@@ -1418,8 +1428,17 @@ fn control_token_env_vars_are_the_flags_fallbacks() {
     // variable counts as unset.
     let err = serve_tcp_stderr(bin().args(["serve", "--port"]).arg(free_port().to_string()).env("LOCALRASTER_CONTROL_TOKEN", &token));
     assert!(err.contains("localraster-cli serving on") && !err.contains("control token"), "{err}");
-    let err = serve_tcp_stderr(bin().args(["serve", "--port"]).arg(free_port().to_string()).env("LOCALRASTER_CONTROL_TOKEN", ""));
-    assert!(err.contains("localraster-cli serving on") && err.contains("localraster-cli control token: "), "{err}");
+    // A generated token goes to a private file named after the port; stderr shows only its path.
+    let home = tmp("serve-generated");
+    let port = free_port();
+    let err = serve_tcp_stderr_in(bin().args(["serve", "--port"]).arg(port.to_string()).env("LOCALRASTER_CONTROL_TOKEN", ""), &home);
+    let dir = if cfg!(windows) { home.join(".localraster") } else { home.join("localraster") };
+    let file = dir.join(format!("control-{port}.token"));
+    let written = std::fs::read_to_string(&file).unwrap_or_default();
+    std::fs::remove_dir_all(&home).unwrap();
+    assert!(err.contains("localraster-cli serving on") && err.contains(&format!("localraster-cli control token file: {}", file.display())), "{err}");
+    assert_eq!(written.trim().len(), 64, "the file holds the token: {written:?}");
+    assert!(!err.contains(written.trim()), "the token must not reach stderr: {err}");
 }
 
 /// #8802: Deselect with nothing selected is skipped in a `run`, as action playback does (#6744),

@@ -132,6 +132,10 @@ impl BridgeClient {
                 .await
                 .map_err(|_| Failure::NotSent(format!("timed out connecting to {}", self.addr)))?
                 .map_err(|e| {
+                    if e.kind() == std::io::ErrorKind::PermissionDenied {
+                        // Every resolved address was outside this machine: no hint to start the app.
+                        return Failure::NotSent(e.to_string());
+                    }
                     Failure::NotSent(format!(
                         "cannot connect to {} ({e}); start the app with `localraster --control <port>` and matching control credentials",
                         self.addr
@@ -189,26 +193,38 @@ impl BridgeClient {
     }
 }
 
-/// Resolve `addr` once and connect to the first address that takes the connection.
+/// Resolve `addr` once and connect to the first loopback address that takes the connection. The
+/// connection goes to the resolved address itself, so nothing is resolved again between the
+/// check and the connect.
 async fn connect_loopback(addr: &str) -> std::io::Result<TcpStream> {
     let addrs = tokio::net::lookup_host(addr).await?;
     connect_first(addr, addrs, TcpStream::connect::<SocketAddr>).await
 }
 
-/// The first of `addrs` that `connect` reaches.
+/// The first of `addrs` that `connect` reaches. The token is written to every new connection,
+/// so it only goes to this machine: an address that isn't loopback (a `localhost` the hosts file
+/// sends elsewhere, say) is skipped without connecting. The error of a real attempt wins over that
+/// of an address skipped before or after it.
 async fn connect_first<T, F, Fut>(label: &str, addrs: impl IntoIterator<Item = SocketAddr>, mut connect: F) -> std::io::Result<T>
 where
     F: FnMut(SocketAddr) -> Fut,
     Fut: Future<Output = std::io::Result<T>>,
 {
-    let mut last = None;
+    let mut tried = None;
+    let mut skipped = None;
     for sa in addrs {
+        if !sa.ip().is_loopback() {
+            skipped.get_or_insert_with(|| {
+                std::io::Error::new(std::io::ErrorKind::PermissionDenied, format!("{label}: the control channel is loopback only, not {}", sa.ip()))
+            });
+            continue;
+        }
         match connect(sa).await {
             Ok(s) => return Ok(s),
-            Err(e) => last = Some(e),
+            Err(e) => tried = Some(e),
         }
     }
-    Err(last.unwrap_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, format!("cannot resolve {label}"))))
+    Err(tried.or(skipped).unwrap_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, format!("cannot resolve {label}"))))
 }
 
 /// How a single attempt failed, deciding the retry and the wording above.
