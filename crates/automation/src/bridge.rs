@@ -161,7 +161,7 @@ impl BridgeClient {
                 .await
                 .map_err(|_| Failure::NotSent(format!("timed out connecting to {}", self.addr)))?
                 .map_err(|e| {
-                    if e.kind() == std::io::ErrorKind::PermissionDenied {
+                    if is_not_loopback(&e) {
                         // Every resolved address was outside this machine: no hint to start the app.
                         return Failure::NotSent(e.to_string());
                     }
@@ -243,9 +243,7 @@ where
     let mut skipped = None;
     for sa in addrs {
         if !sa.ip().is_loopback() {
-            skipped.get_or_insert_with(|| {
-                std::io::Error::new(std::io::ErrorKind::PermissionDenied, format!("{label}: the control channel is loopback only, not {}", sa.ip()))
-            });
+            skipped.get_or_insert_with(|| std::io::Error::new(std::io::ErrorKind::PermissionDenied, NotLoopback { label: label.to_owned(), ip: sa.ip() }));
             continue;
         }
         match connect(sa).await {
@@ -254,6 +252,21 @@ where
         }
     }
     Err(tried.or(skipped).unwrap_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, format!("cannot resolve {label}"))))
+}
+
+/// The error of an address [`connect_first`] skipped because it is not this machine's. Its own
+/// type, so a real connect refused with `PermissionDenied` (a firewall blocking loopback) is not
+/// mistaken for it.
+#[derive(Debug, thiserror::Error)]
+#[error("{label}: the control channel is loopback only, not {ip}")]
+struct NotLoopback {
+    label: String,
+    ip: std::net::IpAddr,
+}
+
+/// Whether `e` is [`connect_first`]'s refusal of an address off the machine.
+fn is_not_loopback(e: &std::io::Error) -> bool {
+    e.get_ref().is_some_and(|inner| inner.is::<NotLoopback>())
 }
 
 /// How a single attempt failed, deciding the retry and the wording above.
@@ -352,6 +365,8 @@ mod tests {
         let err = result.err().unwrap();
         assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied, "{err}");
         assert!(err.to_string().contains("loopback only"), "{err}");
+        assert!(is_not_loopback(&err), "{err}");
+        assert!(!is_not_loopback(&std::io::Error::new(std::io::ErrorKind::PermissionDenied, "access denied")));
     }
 
     /// In a mixed list only the loopback address is tried, and its real failure is the error
