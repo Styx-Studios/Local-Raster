@@ -28,7 +28,12 @@ Automation is a privilege boundary because requests can cause filesystem access,
   pure-read tools opt into a single retry on a fresh connection, which applies nothing.
   Screenshots are decoded under separate dimension, pixel, and allocation ceilings before
   downscaling; the 5 MiB PNG limit applies to the returned image.
-- MCP normally uses stdio and can optionally bridge to loopback control TCP.
+- A token the desktop app or `localraster-cli serve --port` generates goes to a private
+  per-port file (folder `0700`, file `0600` on Unix); standard error shows only the file's path,
+  never the token, and a file that cannot be written stops the launch.
+- MCP normally uses stdio and can optionally bridge to loopback control TCP. The bridge skips
+  every resolved address that is not loopback before connecting, so the token it sends first is
+  never written to another machine.
 - The bridge and UI request paths use timeouts.
 - Engine commands are expected to reject invalid parameters without panicking.
 - Remote filesystem methods use separately granted read and write directory capabilities.

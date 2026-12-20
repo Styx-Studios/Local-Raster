@@ -18,8 +18,9 @@ Implementation is split across:
 ## Current security posture
 
 **Implemented:** the desktop server binds to IPv4 loopback; every TCP connection authenticates
-before dispatch; the bridge accepts only loopback-style addresses and authenticates on
-connection; encoded request lines are limited to 1 MiB; active connections are limited to 16;
+before dispatch; a token the app generates is kept in a private per-port file and only that file's
+path is printed, never the token; the bridge accepts only loopback-style addresses, skips any resolved
+address that is not loopback before connecting, and authenticates on connection; encoded request lines are limited to 1 MiB; active connections are limited to 16;
 socket I/O and handler waits use timeouts; MCP and headless batches are limited to 256 steps.
 JSON-lines replies and encoded MCP tool results are capped at 8 MiB, with aggregate batch reply
 budgets. Headless previews have source-pixel, requested-edge, and encoded-PNG ceilings. The

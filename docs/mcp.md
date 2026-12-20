@@ -70,7 +70,10 @@ Use absolute root paths in MCP client configurations, since a relative root is r
 the client's launch directory. In bridge mode, configure roots on the **desktop app**; root
 flags on `localraster-cli mcp --bridge` are rejected. Explicit `--control-token` and
 `--control-token-file` flags require `--bridge` (or `LOCALRASTER_CONTROL_PORT`) and are mutually
-exclusive. Bridge credentials can also come from `LOCALRASTER_CONTROL_TOKEN` or `LOCALRASTER_CONTROL_TOKEN_FILE`.
+exclusive. Bridge credentials can also come from `LOCALRASTER_CONTROL_TOKEN` or `LOCALRASTER_CONTROL_TOKEN_FILE`;
+the bridge needs one of the four and never looks for a token on its own. A desktop app started
+without a token writes the one it generates to a private file and prints only that file's path
+(`localraster: control token file: <path>`): pass it to `--control-token-file`.
 
 MCP and `serve` launch options (all but `--help`/`-h`) take one non-empty value each and cannot
 be repeated. Missing values, stray positional arguments and options for the wrong mode are

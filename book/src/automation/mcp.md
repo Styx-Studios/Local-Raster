@@ -20,8 +20,14 @@ Bridge to a running desktop application with the same private token file used by
 localraster-cli mcp --bridge 127.0.0.1:7878 --control-token-file /private/path/control.token
 ```
 
+A desktop application started without a token generates one, keeps it in a private per-port file
+and prints only that file's path (`localraster: control token file: <path>`); that path is the one to
+pass to `--control-token-file`. The bridge never looks for a token on its own.
+
 `--connect` is the same flag as `--bridge` (the suite's name): a bare port means `127.0.0.1`, and a
-host that isn't loopback is refused before the bridge connects.
+host that isn't loopback is refused before the bridge connects. The bridge also checks the resolved
+addresses: one that isn't loopback (a `localhost` the hosts file sends elsewhere) is skipped before
+connecting, so the token never leaves the machine.
 
 Use absolute root paths in MCP client configurations, since a relative root is resolved from the
 client's launch directory. In bridge mode the roots are configured on the desktop app, and root
