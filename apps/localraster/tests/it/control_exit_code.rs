@@ -112,6 +112,37 @@ fn missing_automation_write_root_exits_with_status_2() {
     assert!(stderr.contains("cannot configure automation workspace"), "stderr: {stderr}");
 }
 
+/// A launch that fails on its automation roots exits before it generates a control token, so it
+/// leaves no token file behind that nothing serves.
+#[test]
+fn a_bad_automation_root_leaves_no_generated_token_file() {
+    let home = std::env::temp_dir().join(format!("localraster-control-home-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let home_str = home.to_str().unwrap();
+    let Run { status, stderr } = run_with(
+        &["--control", "0", "--automation-read-root", "/nonexistent/localraster-test-path"],
+        &[("USERPROFILE", home_str), ("HOME", home_str), ("XDG_RUNTIME_DIR", home_str)],
+    );
+    // Only token files count: on Unix the app may keep its log or state below this HOME too.
+    let left: Vec<_> = walk(&home).into_iter().filter(|p| p.extension().is_some_and(|e| e == "token")).collect();
+    std::fs::remove_dir_all(&home).ok();
+    assert_eq!(status.code(), Some(2), "stderr: {stderr}");
+    assert!(stderr.contains("cannot configure automation workspace"), "stderr: {stderr}");
+    assert!(left.is_empty(), "left behind: {left:?}");
+    assert!(!stderr.contains("control token file"), "stderr: {stderr}");
+}
+
+/// Every file below `dir`.
+fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() { files.extend(walk(&path)) } else { files.push(path) }
+    }
+    files
+}
+
 #[test]
 fn automation_roots_come_from_the_environment_too() {
     for var in ["LOCALRASTER_AUTOMATION_READ_ROOT", "LOCALRASTER_AUTOMATION_WRITE_ROOT"] {
