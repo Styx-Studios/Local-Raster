@@ -300,6 +300,15 @@ fn control_setup(
             std::process::exit(2);
         }
     };
+    // The workspace first: a launch that fails on its roots must not leave a token file behind
+    // (a generated one, or a `--control-token-file` created for it) that nothing serves.
+    let workspace = match automation.workspace() {
+        Ok(workspace) => workspace,
+        Err(error) => {
+            eprintln!("localraster: cannot configure automation workspace: {error}");
+            std::process::exit(2);
+        }
+    };
     let bound = listener.local_addr().map_or(port, |a| a.port());
     let token = match control_auth::control_auth(bound, auth, localraster_automation::security::generated_token_dir().as_deref()) {
         Ok((token, notice)) => {
@@ -308,13 +317,6 @@ fn control_setup(
         }
         Err(e) => {
             eprintln!("localraster: cannot configure control authentication: {e}");
-            std::process::exit(2);
-        }
-    };
-    let workspace = match automation.workspace() {
-        Ok(workspace) => workspace,
-        Err(error) => {
-            eprintln!("localraster: cannot configure automation workspace: {error}");
             std::process::exit(2);
         }
     };
