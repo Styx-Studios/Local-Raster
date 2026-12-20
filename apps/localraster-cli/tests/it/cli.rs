@@ -1441,6 +1441,46 @@ fn control_token_env_vars_are_the_flags_fallbacks() {
     assert!(!err.contains(written.trim()), "the token must not reach stderr: {err}");
 }
 
+/// A generated token that cannot be kept stops `serve` before it serves: exit status 1 (the CLI's
+/// code for every failure after parsing), a message naming what failed, and no token on stderr.
+#[test]
+fn serve_stops_when_the_generated_token_cannot_be_kept() {
+    use std::io::Read as _;
+    let d = tmp("serve-unkeepable");
+    // The user folder variables name a file, so no folder can be made below them.
+    let home = d.join("not-a-folder");
+    std::fs::write(&home, "x").unwrap();
+    let mut child = bin()
+        .args(["serve", "--port"])
+        .arg(free_port().to_string())
+        .env("USERPROFILE", &home)
+        .env("HOME", &home)
+        .env("XDG_RUNTIME_DIR", &home)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while child.try_wait().unwrap().is_none() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let still_serving = child.try_wait().unwrap().is_none();
+    if still_serving {
+        let _ = child.kill();
+    }
+    let status = child.wait().unwrap();
+    let mut err = String::new();
+    child.stderr.take().unwrap().read_to_string(&mut err).unwrap();
+    std::fs::remove_dir_all(&d).unwrap();
+    assert!(!still_serving, "serve kept running without a kept token: {err}");
+    assert_eq!(status.code(), Some(1), "{err}");
+    assert!(err.contains("error: I/O: ") && err.contains("not-a-folder"), "{err}");
+    assert!(!err.contains("control token file") && !err.contains("serving on"), "{err}");
+    // A token is 64 hex digits; none may reach stderr.
+    assert!(!err.split(|c: char| !c.is_ascii_hexdigit()).any(|w| w.len() == 64), "{err}");
+}
+
 /// #8802: Deselect with nothing selected is skipped in a `run`, as action playback does (#6744),
 /// so a script that deselects after Reveal Selection still finishes and saves.
 #[test]
