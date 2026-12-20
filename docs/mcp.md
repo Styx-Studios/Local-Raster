@@ -72,8 +72,13 @@ flags on `localraster-cli mcp --bridge` are rejected. Explicit `--control-token`
 `--control-token-file` flags require `--bridge` (or `LOCALRASTER_CONTROL_PORT`) and are mutually
 exclusive. Bridge credentials can also come from `LOCALRASTER_CONTROL_TOKEN` or `LOCALRASTER_CONTROL_TOKEN_FILE`;
 the bridge needs one of the four and never looks for a token on its own. A desktop app started
-without a token writes the one it generates to a private file and prints only that file's path
-(`localraster: control token file: <path>`): pass it to `--control-token-file`.
+without a token writes the one it generates to a private file named after its port and prints
+only that file's path (`localraster: control token file: <path>`): pass it to
+`--control-token-file`. The path is fixed, so it can be found without seeing that output (a
+release app on Windows started from the Start menu has no console): `%USERPROFILE%\.localraster\control-<port>.token`
+on Windows, `$XDG_RUNTIME_DIR/localraster/control-<port>.token` on Unix, or
+`~/.cache/localraster/control-<port>.token` without `XDG_RUNTIME_DIR` (see
+[control-protocol.md](control-protocol.md#control-protocol)).
 
 MCP and `serve` launch options (all but `--help`/`-h`) take one non-empty value each and cannot
 be repeated. Missing values, stray positional arguments and options for the wrong mode are

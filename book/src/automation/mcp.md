@@ -22,7 +22,13 @@ localraster-cli mcp --bridge 127.0.0.1:7878 --control-token-file /private/path/c
 
 A desktop application started without a token generates one, keeps it in a private per-port file
 and prints only that file's path (`localraster: control token file: <path>`); that path is the one to
-pass to `--control-token-file`. The bridge never looks for a token on its own.
+pass to `--control-token-file`. The bridge never looks for a token on its own. The path is fixed, so
+it can be found without seeing that output (a release app on Windows started from the Start menu has
+no console):
+
+- Windows: `%USERPROFILE%\.localraster\control-<port>.token`
+- Unix: `$XDG_RUNTIME_DIR/localraster/control-<port>.token`, or `~/.cache/localraster/control-<port>.token`
+  without `XDG_RUNTIME_DIR`
 
 `--connect` is the same flag as `--bridge` (the suite's name): a bare port means `127.0.0.1`, and a
 host that isn't loopback is refused before the bridge connects. The bridge also checks the resolved
