@@ -182,7 +182,6 @@ fn font_tweaks_ignore_bytes_without_metrics_or_weight_axes() {
     assert_eq!(data.tweak.coords, Default::default());
 }
 
-
 #[test]
 fn changing_language_resets_the_loader_once_and_reorders_scripts() {
     crate::i18n::with_language(crate::i18n::Lang::EN, || {
