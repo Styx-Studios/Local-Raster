@@ -226,6 +226,7 @@ impl eframe::App for LocalRasterApp {
         if let Err(err) = tool_memory::save_on_exit(self) {
             log::warn!("Preferences: could not save the final tool selection: {err}");
         }
+        prefs_ui::discard_owed_copies(self, true);
         // Release a pending screenshot's image budget and answer its control request; the
         // callback is inert afterwards (it holds only a weak slot).
         let finished = self.captures.cancel_all("the application is closing");

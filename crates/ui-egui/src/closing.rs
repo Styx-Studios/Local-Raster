@@ -116,6 +116,8 @@ impl LocalRasterApp {
             || !self.drop_places.is_empty()
             || self.ui.text_edit.is_some()
             || self.ui.pen.is_some()
+            // Drawn with "Remove after each stroke" off: they wait for Enter.
+            || !self.remove_pending.is_empty()
             || !self.ui.polygon.is_empty()
             || self.ui.magnetic.active()
             || crate::crop_ui::pending(self)
@@ -148,6 +150,7 @@ impl LocalRasterApp {
         if let Err(e) = crate::tool_memory::save_on_session_end(self) {
             log::warn!("Preferences: could not save them at the end of the session: {e}");
         }
+        crate::prefs_ui::discard_owed_copies(self, false);
         let left = crate::prefs_ui::wait_for_recovery_copies(self, deadline);
         if left > 0 {
             log::warn!("the session ends with {left} recovery copies still being written");

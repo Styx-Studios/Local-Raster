@@ -94,7 +94,7 @@ pub(crate) use save::retry_discards_now;
 #[cfg(test)]
 use save::{SAVE_RETRY_MAX_S, SAVE_RETRY_S, merge_changes, persist};
 pub use save::{autosave_now, tick};
-pub(crate) use save::{preferences_unwritten, queue_recovery_copies, save_preferences, wait_for_recovery_copies};
+pub(crate) use save::{discard_owed_copies, preferences_unwritten, queue_recovery_copies, save_preferences, wait_for_recovery_copies};
 #[cfg(test)]
 pub(crate) use shortcuts::capture_key_press;
 pub use shortcuts::{is_modifier_key, reserved_shortcut, shortcut_items, shortcut_text};

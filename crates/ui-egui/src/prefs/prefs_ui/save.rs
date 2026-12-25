@@ -255,7 +255,9 @@ fn autosave_failed(app: &mut LocalRasterApp, error: &str) {
     app.ui.status_error = true;
 }
 
-/// Queues a recovery copy of every document changed since its last one.
+/// Queues a recovery copy of every document changed since its last one. A newer copy is asked for while an older one still
+/// waits: it takes the older one's place in the queue ([`localraster_format::Autosaver`]), so a disk that does not answer
+/// holds two snapshots of a document at most, and the newest change is what it writes when it answers.
 pub(crate) fn queue_recovery_copies(app: &mut LocalRasterApp) {
     take_autosave_results(app);
     let jobs: Vec<_> = app
@@ -296,18 +298,26 @@ pub(crate) fn wait_for_recovery_copies(app: &mut LocalRasterApp, deadline: std::
 }
 
 /// Saved or closed documents drop their recovery data. One that could not be deleted would come back on the next start as
-/// unsaved work, so it is tried again.
-fn discard_stale_copies(app: &mut LocalRasterApp, now: f64) {
+/// unsaved work, so it is tried again. Deleting waits for a copy still being written: without `wait`, that one stays.
+fn discard_stale_copies(app: &mut LocalRasterApp, now: f64, wait: bool) {
+    let writing: Vec<DocId> = if wait { Vec::new() } else { app.prefs_rt.autosave_pending.keys().copied().collect() };
     let live: HashMap<DocId, bool> = app.session.documents().iter().map(|d| (d.doc.id, d.is_dirty())).collect();
-    let mut stale: Vec<DocId> = app.prefs_rt.autosaved.keys().filter(|id| live.get(id) != Some(&true)).copied().collect();
-    stale.extend(app.prefs_rt.autosave_pending.keys().filter(|id| live.get(*id) != Some(&true) && !app.prefs_rt.autosaved.contains_key(*id)).copied());
+    let mut stale: Vec<DocId> = app.prefs_rt.autosaved.keys().filter(|id| live.get(id) != Some(&true) && !writing.contains(id)).copied().collect();
+    stale.extend(
+        app.prefs_rt
+            .autosave_pending
+            .keys()
+            .filter(|id| live.get(*id) != Some(&true) && !writing.contains(id) && !app.prefs_rt.autosaved.contains_key(*id))
+            .copied(),
+    );
     for id in &stale {
         app.prefs_rt.autosaved.remove(id);
         app.prefs_rt.autosave_pending.remove(id);
     }
     if now >= app.prefs_rt.next_discard_ms {
         // A document changed again since has unsaved work: its data goes once it is saved or closed.
-        let (kept, ready): (Vec<_>, Vec<_>) = std::mem::take(&mut app.prefs_rt.undiscarded).into_iter().partition(|id| live.get(id) == Some(&true));
+        let (kept, ready): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut app.prefs_rt.undiscarded).into_iter().partition(|id| live.get(id) == Some(&true) || writing.contains(id));
         app.prefs_rt.undiscarded = kept;
         for id in ready {
             if !stale.contains(&id) {
@@ -325,6 +335,14 @@ fn discard_stale_copies(app: &mut LocalRasterApp, now: f64) {
     }
 }
 
+/// Asks at once for every deletion of recovery data still owed, for when no other frame may come: the app ends, or the
+/// session does. `wait`: also for the copies still being written, which must end first.
+pub(crate) fn discard_owed_copies(app: &mut LocalRasterApp, wait: bool) {
+    take_autosave_results(app);
+    app.prefs_rt.next_discard_ms = 0.0;
+    discard_stale_copies(app, crate::gpu_canvas::now_ms(), wait);
+}
+
 /// Background autosave of documents with unsaved changes every N minutes (File Handling).
 fn autosave(app: &mut LocalRasterApp) {
     let fh = &app.session.prefs().file_handling;
@@ -335,7 +353,7 @@ fn autosave(app: &mut LocalRasterApp) {
     // Poll each frame, including frames before the next autosave interval, so failures are visible.
     take_autosave_results(app);
     let now = crate::gpu_canvas::now_ms();
-    discard_stale_copies(app, now);
+    discard_stale_copies(app, now, true);
     if !on {
         return;
     }
