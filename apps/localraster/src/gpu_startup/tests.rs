@@ -308,6 +308,40 @@ fn auto_on_windows_leaves_out_the_drivers_it_would_not_pick() {
     assert_eq!(dx12_default_applied(&listed, i, Os::Windows, false), None);
 }
 
+/// What `auto` draws with on Windows is what it drew with when OpenGL was still listed, in the three kinds of machine.
+#[test]
+fn auto_on_windows_draws_with_the_same_adapter_without_opengl() {
+    use wgpu::{Backend as B, DeviceType as T};
+    let warp = cand(0x1414, T::Cpu, B::Dx12);
+    let (nvidia, intel) = (0x10de, INTEL);
+    let machines: [(&str, Vec<Candidate>, Candidate); 5] = [
+        (
+            "a card with Vulkan and DirectX 12",
+            vec![cand(nvidia, T::DiscreteGpu, B::Vulkan), cand(nvidia, T::DiscreteGpu, B::Dx12), warp, cand(nvidia, T::DiscreteGpu, B::Gl)],
+            cand(nvidia, T::DiscreteGpu, B::Vulkan),
+        ),
+        (
+            "a card with DirectX 12 alone",
+            vec![cand(intel, T::IntegratedGpu, B::Dx12), warp, cand(intel, T::IntegratedGpu, B::Gl)],
+            cand(intel, T::IntegratedGpu, B::Dx12),
+        ),
+        // The software adapter came before OpenGL already (#5191, #1788): nothing is lost.
+        ("a card with OpenGL alone", vec![warp, cand(nvidia, T::DiscreteGpu, B::Gl)], warp),
+        ("no card", vec![warp], warp),
+        ("a virtual machine's OpenGL", vec![warp, cand(0x15ad, T::Other, B::Gl)], warp),
+    ];
+    let auto = plan(Auto, None, None, false, Os::Windows);
+    for (machine, adapters, expected) in machines {
+        let vendors = || adapters.iter().filter(|a| a.backend == B::Dx12).map(|a| a.vendor).collect();
+        let backends = windows_auto_backends(&auto, Os::Windows, vendors).unwrap();
+        let listed: Vec<Candidate> = adapters.iter().filter(|a| backends.contains(a.backend.into())).copied().collect();
+        assert!(listed.iter().all(|a| a.backend != B::Gl), "{machine}");
+        for from in [&adapters, &listed] {
+            assert_eq!(from[pick(from, Auto, Os::Windows).unwrap()], expected, "{machine}");
+        }
+    }
+}
+
 #[test]
 fn cpu_prefers_software_adapters() {
     use wgpu::{Backend as B, DeviceType as T};

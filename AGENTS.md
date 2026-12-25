@@ -80,10 +80,12 @@ before the app has tried its own CPU mode; and with the app's adapter selector i
 suite's OpenGL probe can only be asked by `Launch`, so it is not used and `main` has no `answer_opengl_probe()`.
 
 What stands in its place: `auto` leaves OpenGL out of the instance whenever DirectX 12 lists an adapter, the software one
-(WARP) included. An OpenGL driver is still loaded when DirectX 12 lists nothing, when `gl` is chosen in Preferences and
+(WARP) included. Nothing draws differently for it: `rank` puts OpenGL on Windows after every other adapter, WARP too, because
+it drew a black window (#5191, #1788). An OpenGL driver is still loaded when DirectX 12 lists nothing, when `gl` is chosen in Preferences and
 when `WGPU_BACKEND` asks for it; a driver that ends the process there leaves the marker, and the next start uses a safer
 backend. A renderer that fails without ending the process starts the app again with `--safe-gpu`: a failure of that one
-within 15 seconds is this one's exit status, a later one is not.
+within 15 seconds is this one's exit status, a later one is not. By then the first process has let go of the single instance,
+the control port and the GPU marker; it shows nothing while it waits.
 
 ## Closing (`crates/ui-egui/src/closing.rs`)
 - **An update** closes the app through the normal path, which asks about documents only, so it starts (and restarts the
@@ -94,10 +96,10 @@ within 15 seconds is this one's exit status, a later one is not.
   they say nothing new for 10 minutes. A new item must end by itself or be on the screen. About and error boxes hold nothing.
 - `Updater::dismiss_offer` runs where the question about unsaved changes is put up (`discard_ui::ask`): the offer is
   drawn over everything.
-- **The end of the Windows session** asks nothing. `on_session_end` queues a recovery copy of each changed document, also with
-  autosave off, writes the preferences, and waits at most 2 seconds per phase for the copies. A refused copy is tried once
-  more in the next phase.
-- **Still lost:** at the end of the session, whatever is not in the document yet (an open dialog, a transform, a crop, a path or a
+- **The end of the Windows session** asks nothing. `on_session_end` queues a recovery copy of each changed document, writes the
+  preferences if they changed, and waits for the copies until 1.5 seconds after the phase began (two phases; the system gives
+  about 5 seconds for everything). A refused copy is tried once more in the next phase. With Autosave off no copy is written.
+- **Still lost:** at the end of the session, every unsaved change when Autosave is off, whatever is not in the document yet (an open dialog, a transform, a crop, a path or a
   lasso in progress) and a copy that Windows does not give time to finish (the document's previous copy stays). With an
   update, the undo history, an action still being recorded, and the link to an SVG open in an external editor.
 

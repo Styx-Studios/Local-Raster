@@ -15,9 +15,10 @@ use crate::state::DialogKind;
 /// network folder that never answers must not hold every update from then on.
 const STUCK: Duration = Duration::from_secs(10 * 60);
 
-/// How long one phase of the end of the session waits for the recovery copies. The system gives about five seconds for
-/// everything; a copy that takes longer goes on being written for as long as the process lives.
-const SESSION_END_WAIT: Duration = Duration::from_secs(2);
+/// How long one phase of the end of the session may take before it stops waiting for the recovery copies, the writing of the
+/// preferences included. There are two phases and the system gives about five seconds for everything; a copy that takes
+/// longer goes on being written for as long as the process lives.
+const SESSION_END_WAIT: Duration = Duration::from_millis(1500);
 
 /// The background work as it was last seen, and since when it has said the same.
 #[derive(Default)]
@@ -136,14 +137,18 @@ impl LocalRasterApp {
     }
 
     /// The session ends and nobody will answer a question: the changed documents go to crash recovery and the preferences
-    /// to their file. Runs inside the system's message: no dialog, and no wait without an end.
+    /// to their file. Runs inside the system's message: no dialog, and no wait without an end. With Autosave off no copy of
+    /// a document is written that the person did not ask for.
     pub(crate) fn save_for_session_end(&mut self) {
+        let deadline = Instant::now() + SESSION_END_WAIT;
         // The copies are written on their own threads while the preferences are.
-        crate::prefs_ui::queue_recovery_copies(self);
-        if let Err(e) = crate::tool_memory::save_on_exit(self) {
+        if self.session.prefs().file_handling.autosave {
+            crate::prefs_ui::queue_recovery_copies(self);
+        }
+        if let Err(e) = crate::tool_memory::save_on_session_end(self) {
             log::warn!("Preferences: could not save them at the end of the session: {e}");
         }
-        let left = crate::prefs_ui::wait_for_recovery_copies(self, SESSION_END_WAIT);
+        let left = crate::prefs_ui::wait_for_recovery_copies(self, deadline);
         if left > 0 {
             log::warn!("the session ends with {left} recovery copies still being written");
         }

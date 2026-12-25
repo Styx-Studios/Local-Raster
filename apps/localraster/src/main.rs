@@ -284,14 +284,19 @@ fn linux_display_session() -> linux_libs::DisplaySession {
     session
 }
 
-/// Ends a launch whose control server can't be set up: exit status 2, for whoever asked for it on the command line or in
-/// the environment. When it was turned on in Preferences (`asked` is false) nobody reads either, so a dialog says it.
-fn control_failed(error: &str, asked: bool, log: Option<&std::path::Path>) -> ! {
+/// What a dialog says of a control server that can't be set up. `None` when it was asked for on the command line or in the
+/// environment (`cli_port`): a script or a client did, reads the exit status, and may have nobody to close a dialog.
+fn control_failure_dialog(error: &str, cli_port: Option<u16>) -> Option<String> {
+    cli_port.is_none().then(|| format!("{error}\n\nThe control server is on in Preferences › Integrations › Control Port."))
+}
+
+/// Ends a launch whose control server can't be set up, with exit status 2.
+fn control_failed(error: &str, cli_port: Option<u16>, log: Option<&std::path::Path>) -> ! {
     eprintln!("localraster: {error}");
-    if !asked {
+    if let Some(text) = control_failure_dialog(error, cli_port) {
         log::error!("Local Raster could not start: {error}");
         if startup_report::needs_dialog(false) {
-            startup_report::show_early(&format!("{error}\n\nThe control server is on in Preferences › Integrations › Control Port."), log);
+            startup_report::show_early(&text, log);
         }
     }
     std::process::exit(2)
@@ -309,7 +314,7 @@ fn control_setup(
         eprint!("{warning}");
     }
     let port = port?;
-    let failed = |error: String| -> ! { control_failed(&error, cli_port.is_some(), log) };
+    let failed = |error: String| -> ! { control_failed(&error, cli_port, log) };
     let listener = match std::net::TcpListener::bind(("127.0.0.1", port)) {
         Ok(listener) => listener,
         Err(error) => failed(format!("control server failed to bind 127.0.0.1:{port}: {error}")),
@@ -746,7 +751,9 @@ fn main() -> eframe::Result {
             s.finish();
         }
     }
-    // Retry in a fresh process: winit event loops cannot be recreated reliably in-process.
+    // Retry in a fresh process: winit event loops cannot be recreated reliably in-process. This one goes on while the new one
+    // starts, so what a start needs for itself is free by now: the single instance (`shutdown` above), the control port
+    // (its listener went with the closure given to `run_native`) and the GPU marker (`finish` below).
     // Only renderer initialization failures qualify; never restart after editing has begun.
     if retry_cpu && !app_created.load(std::sync::atomic::Ordering::Relaxed) && matches!(&result, Err(eframe::Error::Wgpu(_))) {
         let reason = result.as_ref().err().map(ToString::to_string).unwrap_or_default();
@@ -821,6 +828,38 @@ mod tests {
         assert!(super::early_failure(&mut fails, Duration::from_secs(60)).is_some());
         let mut ends_well = run("--exact");
         assert!(super::early_failure(&mut ends_well, Duration::from_secs(60)).is_none());
+    }
+
+    /// This process waits while the relaunch starts: what it held must be free for the other one before the wait.
+    #[test]
+    #[cfg(not(target_os = "macos"))]
+    fn a_relaunch_finds_everything_a_start_needs_free() {
+        use super::{gpu_startup::Sentinel, single_instance};
+        let _spawns = super::no_child_spawns();
+        let dir = super::test_temp::temp_dir();
+        let single_instance::Launch::Primary(primary) = single_instance::claim(&dir, &[]) else { panic!("the first start is the primary") };
+        let (_, sentinel) = Sentinel::begin(&dir);
+        let mut sentinel = sentinel.expect("the marker is locked");
+        sentinel.write(super::gpu_startup::Marker { backend: "auto".into(), ..Default::default() }).unwrap();
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        // The window never opened: `run_native` drops its closure, listener included, and `main` does the other two.
+        let closure: Box<dyn FnOnce()> = Box::new(move || drop(listener));
+        drop(closure);
+        primary.shutdown();
+        sentinel.finish();
+        assert!(matches!(single_instance::claim(&dir, &[]), single_instance::Launch::Primary(_)), "the relaunch would hand its files to a process that ends");
+        let (previous, sentinel) = Sentinel::begin(&dir);
+        assert!(previous.crashed().is_none() && sentinel.is_some(), "the relaunch would take this start for a crash, or have no marker");
+        std::net::TcpListener::bind(("127.0.0.1", port)).expect("the relaunch would not get its control port");
+    }
+
+    /// `--control` and its environment variable are a script's; the port in Preferences is a person's.
+    #[test]
+    fn only_a_control_port_from_preferences_fails_in_a_dialog() {
+        assert_eq!(super::control_failure_dialog("the port is taken", Some(7700)), None);
+        let text = super::control_failure_dialog("the port is taken", None).unwrap();
+        assert!(text.contains("the port is taken") && text.contains("Control Port"), "{text}");
     }
 
     #[test]

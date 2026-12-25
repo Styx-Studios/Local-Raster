@@ -119,6 +119,20 @@ fn windows_directory_flush_opens_a_directory_and_reports_open_errors() {
     assert_eq!(RealFs.sync_dir(&d.0.join("missing")).unwrap_err().kind(), io::ErrorKind::NotFound);
 }
 
+/// A file with a second name (a hard link) is replaced, not written through: the other name keeps the old bytes, as a
+/// backup made of hard links needs.
+#[test]
+fn the_other_name_of_a_hard_linked_file_keeps_the_old_bytes() {
+    let d = TempDir::new("hard-link");
+    let (document, backup) = (d.0.join("doc.psd"), d.0.join("backup.psd"));
+    std::fs::write(&document, b"old").unwrap();
+    std::fs::hard_link(&document, &backup).unwrap();
+    atomic_write(&document, b"new").unwrap();
+    assert_eq!(std::fs::read(&document).unwrap(), b"new");
+    assert_eq!(std::fs::read(&backup).unwrap(), b"old");
+    assert_no_temp(&d.0);
+}
+
 #[test]
 fn replaces_and_creates() {
     let d = TempDir::new("ok");

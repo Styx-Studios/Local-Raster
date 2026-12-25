@@ -185,6 +185,11 @@ pub(crate) fn save_preferences(app: &mut LocalRasterApp) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the preferences changed since they were last written or loaded.
+pub(crate) fn preferences_unwritten(app: &LocalRasterApp) -> bool {
+    app.session.prefs.rev() != app.prefs_rt.saved_rev
+}
+
 /// Linked smart objects follow their files while the document is open, as in Photoshop: every two
 /// seconds, and as soon as the window comes back to the front (after saving in another app), stamp
 /// the active document's linked files on a worker thread and re-render the layers of the ones that
@@ -279,12 +284,11 @@ pub(crate) fn queue_recovery_copies(app: &mut LocalRasterApp) {
     }
 }
 
-/// Waits up to `limit` for the queued copies to be on the disk; how many are not.
-pub(crate) fn wait_for_recovery_copies(app: &mut LocalRasterApp, limit: std::time::Duration) -> usize {
-    let start = std::time::Instant::now();
+/// Waits until `deadline` for the queued copies to be on the disk; how many are not.
+pub(crate) fn wait_for_recovery_copies(app: &mut LocalRasterApp, deadline: std::time::Instant) -> usize {
     loop {
         take_autosave_results(app);
-        if app.prefs_rt.autosave_pending.is_empty() || start.elapsed() >= limit {
+        if app.prefs_rt.autosave_pending.is_empty() || std::time::Instant::now() >= deadline {
             return app.prefs_rt.autosave_pending.len();
         }
         std::thread::sleep(std::time::Duration::from_millis(10));

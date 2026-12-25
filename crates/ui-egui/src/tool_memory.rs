@@ -156,10 +156,21 @@ fn restore_brushes(app: &mut LocalRasterApp) {
 /// Flush the final choice on normal exit, even if no further frame ran after the tool changed.
 /// The brush first, as in a frame, so the saved brush owner matches the saved brush.
 pub(crate) fn save_on_exit(app: &mut LocalRasterApp) -> Result<(), String> {
+    remember_choices(app);
+    crate::prefs_ui::save_preferences(app)
+}
+
+/// The same at the end of the system's session, which comes in two phases with little time for both: what the first one
+/// wrote is not written again.
+pub(crate) fn save_on_session_end(app: &mut LocalRasterApp) -> Result<(), String> {
+    remember_choices(app);
+    if crate::prefs_ui::preferences_unwritten(app) { crate::prefs_ui::save_preferences(app) } else { Ok(()) }
+}
+
+fn remember_choices(app: &mut LocalRasterApp) {
     let ctx = egui::Context::default();
     crate::last_brush::persist(app, &ctx);
     persist(app, &ctx);
-    crate::prefs_ui::save_preferences(app)
 }
 
 /// Restore the selected tool before the first frame and its options field by field.

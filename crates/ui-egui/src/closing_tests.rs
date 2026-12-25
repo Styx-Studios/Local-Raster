@@ -65,6 +65,27 @@ fn an_update_starts_when_nothing_is_open() {
     assert!(can_start(&mut app), "the untouched crop frame");
 }
 
+/// The box of a free transform, taken off the screen again.
+fn frame(app: &mut LocalRasterApp) -> crate::state::TransformSession {
+    app.run("select.rect", json!({"x": 4, "y": 4, "width": 8, "height": 8})).unwrap();
+    let st = app.session.active_mut().unwrap();
+    st.saved_revision = st.revision;
+    crate::transform_tool::begin(app, &egui::Context::default()).unwrap();
+    let frame = app.ui.transform.take().unwrap();
+    assert!(can_start(app), "only what the case adds holds");
+    frame
+}
+
+/// Opens a full-window tool over a document without changes.
+fn invoke(app: &mut LocalRasterApp, command: &str) {
+    change(app);
+    let st = app.session.active_mut().unwrap();
+    st.saved_revision = st.revision;
+    assert!(can_start(app), "only what the case adds holds");
+    crate::menus::invoke(app, &egui::Context::default(), command, json!({})).unwrap();
+    assert!(!app.has_unsaved_work());
+}
+
 #[test]
 fn an_update_waits_for_everything_a_close_would_lose() {
     type Case = (&'static str, fn(&mut LocalRasterApp));
@@ -89,6 +110,59 @@ fn an_update_waits_for_everything_a_close_would_lose() {
             crate::transform_tool::begin(app, &egui::Context::default()).unwrap();
             assert!(app.ui.transform.is_some() && !app.has_unsaved_work());
         }),
+        ("a drag of a layer's text", |app| {
+            let frame = frame(app);
+            let gesture = crate::transform_tool::Gesture { hit: crate::transform_tool::Hit::Inside, start: [0.0; 2], quad0: [[0.0; 2]; 4], pivot0: [0.0; 2] };
+            app.ui.type_transform =
+                Some(crate::state::TypeTransform { document: 1, revision: 1, original: localraster_geom::Affine::IDENTITY, frame, gesture });
+        }),
+        ("the box on a moved area", |app| {
+            let frame = frame(app);
+            app.ui.cam_transform = Some(crate::state::CamTransform { document: 1, revision: 1, offset: [0, 0], frame, gesture: None });
+        }),
+        ("text being typed", |app| {
+            app.ui.text_edit = Some(crate::state::TextEdit {
+                layer: 1,
+                document: None,
+                caret: 0,
+                anchor: 0,
+                session: "typing".into(),
+                created: true,
+                mask: false,
+                dragging: false,
+                resize: None,
+                preedit: None,
+            });
+        }),
+        ("a path of the pen", |app| app.ui.pen = Some(Default::default())),
+        ("Camera Raw", |app| invoke(app, "filter.cameraRaw")),
+        ("Adaptive Wide Angle", |app| invoke(app, "filter.adaptiveWideAngle")),
+        ("the filter gallery", |app| invoke(app, "filter.filterGallery")),
+        ("a file dialog", |app| {
+            app.services.file_dialog = Some(Box::new(|_, _, _| {}));
+            app.ask_folder(|_, _| Ok(json!({}))).unwrap();
+        }),
+        ("the options of a TIFF", |app| crate::tiff_options_ui::park(app, "a.tif".into()).unwrap()),
+        ("a file with a question before it opens", |app| {
+            let doc = (*app.session.active().unwrap().doc).clone();
+            app.held_opens.push_back(crate::open_prompt::Held {
+                doc,
+                read_only: false,
+                damage_pending: true,
+                name: "a.psd".into(),
+                path: None,
+                warnings: Vec::new(),
+                bytes: None,
+                slot: None,
+                question: None,
+                policy_applied: false,
+            });
+        }),
+        ("presets with a question before they are added", |app| {
+            app.held_preset_import = Some(crate::preset_group_prompt::Held { cmd: "brush.import", what: "brushes", stem: "a".into(), params: json!({}) });
+        }),
+        ("a command waiting for an answer", |app| app.pending_after_prompt = Some(("file.save".into(), json!({})))),
+        ("a dropped file to be placed", |app| app.drop_places.push_back(crate::file_open::DropPlace::Bytes("a.png".into(), Vec::new()))),
         ("a crop", |app| {
             app.ui.tool = Tool::Crop;
             crate::crop_ui::ensure_frame(app);
@@ -327,8 +401,38 @@ fn a_writer_that_never_answers_does_not_hold_the_end_of_the_session() {
     let start = Instant::now();
     session_end(&mut app, SessionEndPhase::Query);
     assert_eq!(recovery.take().len(), 1);
-    assert!(start.elapsed() < Duration::from_secs(4), "{:?}", start.elapsed());
     // It is still being written: no second copy of the same revision is asked for.
+    session_end(&mut app, SessionEndPhase::Ending);
+    assert_eq!(recovery.take(), Vec::<String>::new());
+    // The system gives both phases about five seconds together.
+    assert!(start.elapsed() < Duration::from_secs(4), "{:?}", start.elapsed());
+}
+
+/// The time the preferences take comes out of the phase's own, not on top of it.
+#[test]
+fn slow_preferences_do_not_add_to_the_wait_for_the_copies() {
+    let save_prefs: crate::services::SaveTextFn = Box::new(|_: &str| {
+        std::thread::sleep(Duration::from_millis(1300));
+        Err("another program holds the file".into())
+    });
+    let services = Services { autosave_results: Some(Box::new(Vec::new)), save_prefs: Some(save_prefs), ..Recovery::default().services() };
+    let mut app = app_with(services);
+    change(&mut app);
+    app.ui.tool = Tool::Eraser;
+    let start = Instant::now();
+    session_end(&mut app, SessionEndPhase::Query);
+    session_end(&mut app, SessionEndPhase::Ending);
+    assert!(start.elapsed() < Duration::from_secs(4), "{:?}", start.elapsed());
+}
+
+/// Preferences › File Handling › Autosave off: no copy of a document is made behind the person's back.
+#[test]
+fn the_end_of_the_session_respects_autosave_off() {
+    let recovery = Recovery::default();
+    let mut app = app_with(recovery.services());
+    app.run("prefs.set", json!({"path": "fileHandling.autosave", "value": false})).unwrap();
+    change(&mut app);
+    session_end(&mut app, SessionEndPhase::Query);
     session_end(&mut app, SessionEndPhase::Ending);
     assert_eq!(recovery.take(), Vec::<String>::new());
 }
@@ -347,6 +451,9 @@ fn the_end_of_the_session_keeps_the_preferences() {
     let written = saved.lock().unwrap().last().cloned().expect("the preferences were not written");
     let written: serde_json::Value = serde_json::from_str(&written).unwrap();
     assert_eq!(written["selectedTool"], serde_json::to_value(Tool::Eraser).unwrap());
+    let writes = saved.lock().unwrap().len();
+    session_end(&mut app, SessionEndPhase::Ending);
+    assert_eq!(saved.lock().unwrap().len(), writes, "the second phase wrote the same again");
 }
 
 /// A recovery copy that could not be deleted once its document was saved would come back on the next start as unsaved
