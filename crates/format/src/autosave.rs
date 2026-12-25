@@ -73,16 +73,26 @@ impl Autosaver {
     pub fn new(recovery_dir: impl Into<PathBuf>, key: &str) -> Self {
         let dir = recovery_dir.into();
         let key = sanitize(key);
+        let (bundle, sidecar) = (dir.join(format!("{key}.pcraft")), dir.join(format!("{key}.json")));
+        let mut writer = PcraftWriter::new();
+        Self::with_writer(dir, key, move |job| {
+            std::fs::create_dir_all(&bundle)?;
+            let stats = writer.save_dir(&job.snapshot, &bundle, &job.opts)?;
+            write_sidecar(&sidecar, &serde_json::to_vec_pretty(&job.info)?)?;
+            Ok(stats)
+        })
+    }
+
+    /// `write` runs on the worker thread, once for each snapshot written.
+    fn with_writer(dir: PathBuf, key: String, write: impl FnMut(&Job) -> Result<SaveStats> + Send + 'static) -> Self {
         let (tx, rx) = mpsc::channel::<Job>();
         let last = Arc::new(Mutex::new(None));
         let completed = Arc::new(Mutex::new(Vec::new()));
-        let bundle = dir.join(format!("{key}.pcraft"));
-        let sidecar = dir.join(format!("{key}.json"));
         let last2 = last.clone();
         let completed2 = completed.clone();
         // A thread that never started must not look like a working autosave: record the
         // failure where `last_result`/`flush` report it, so recovery health checks see it.
-        let spawned = std::thread::Builder::new().name(format!("autosave-{key}")).spawn(move || worker(rx, bundle, sidecar, last2, completed2));
+        let spawned = std::thread::Builder::new().name(format!("autosave-{key}")).spawn(move || worker(rx, write, last2, completed2));
         let handle = match spawned {
             Ok(h) => Some(h),
             Err(e) => {
@@ -157,19 +167,13 @@ impl Drop for Autosaver {
     }
 }
 
-fn worker(rx: Receiver<Job>, bundle: PathBuf, sidecar: PathBuf, last: Arc<Mutex<Option<Result<SaveStats>>>>, completed: CompletedWrites) {
-    let mut writer = PcraftWriter::new();
+fn worker(rx: Receiver<Job>, mut write: impl FnMut(&Job) -> Result<SaveStats>, last: Arc<Mutex<Option<Result<SaveStats>>>>, completed: CompletedWrites) {
     while let Ok(mut job) = rx.recv() {
         // Coalesce: skip to the newest queued snapshot.
         while let Ok(newer) = rx.try_recv() {
             job = newer;
         }
-        let r = (|| {
-            std::fs::create_dir_all(&bundle)?;
-            let stats = writer.save_dir(&job.snapshot, &bundle, &job.opts)?;
-            write_sidecar(&sidecar, &serde_json::to_vec_pretty(&job.info)?)?;
-            Ok(stats)
-        })();
+        let r = write(&job);
         if let Ok(mut results) = completed.lock() {
             results.push((job.info.revision, r.as_ref().map(|_| ()).map_err(ToString::to_string)));
         }
@@ -533,6 +537,32 @@ mod tests {
         let err = g.as_ref().and_then(|r| r.as_ref().err()).expect("the failure is recorded");
         let msg = err.to_string();
         assert!(msg.contains("could not start"), "{msg}");
+    }
+
+    /// With a disk that does not answer, each autosave interval brings a newer snapshot: only the newest waits, or the
+    /// memory of every one of them would be held.
+    #[test]
+    fn a_disk_that_does_not_answer_keeps_only_the_newest_snapshot_waiting() {
+        let (started, start) = mpsc::channel();
+        let (release, wait) = mpsc::channel::<()>();
+        let write = move |job: &Job| {
+            let _ = started.send(job.info.revision);
+            let _ = wait.recv_timeout(std::time::Duration::from_secs(20));
+            Err(FormatError::Io(std::io::Error::other("the disk went away")))
+        };
+        let saver = Autosaver::with_writer(PathBuf::new(), "stuck".into(), write);
+        let size = localraster_doc::Size { width: 4, height: 4 };
+        let doc = || Arc::new(Document::new("Kept", size, localraster_color::ColorMode::Rgb, localraster_color::SampleType::U8));
+        let docs = [doc(), doc(), doc(), doc()];
+        let ask = |i: usize| saver.request_checked(docs[i].clone(), i as u64, None, SaveOptions::default()).unwrap();
+        ask(0);
+        assert_eq!(start.recv_timeout(std::time::Duration::from_secs(20)), Ok(0));
+        (1..4).for_each(ask);
+        let held = docs.each_ref().map(|doc| Arc::strong_count(doc) - 1);
+        drop(release);
+        assert_eq!(held, [1, 0, 0, 1], "the one being written and the newest");
+        assert!(saver.flush().is_some_and(|last| last.is_err()));
+        assert_eq!(start.try_iter().collect::<Vec<_>>(), [3], "the newest is written once the disk answers");
     }
 
     /// A recovery entry that could not be deleted is still known: asking again deletes it.

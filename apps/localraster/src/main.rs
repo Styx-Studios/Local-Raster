@@ -290,31 +290,38 @@ fn control_failure_dialog(error: &str, cli_port: Option<u16>) -> Option<String> 
     cli_port.is_none().then(|| format!("{error}\n\nThe control server is on in Preferences › Integrations › Control Port."))
 }
 
-/// Ends a launch whose control server can't be set up, with exit status 2.
-fn control_failed(error: &str, cli_port: Option<u16>, log: Option<&std::path::Path>) -> ! {
+/// Says that the control server can't be set up. `show` puts a text on the screen and waits for its answer.
+fn tell_control_failure(error: &str, cli_port: Option<u16>, release: impl FnOnce(), show: impl FnOnce(&str)) {
     eprintln!("localraster: {error}");
     if let Some(text) = control_failure_dialog(error, cli_port) {
         log::error!("Local Raster could not start: {error}");
-        if startup_report::needs_dialog(false) {
-            startup_report::show_early(&text, log);
-        }
+        show(&text);
     }
-    std::process::exit(2)
+    release();
 }
 
-/// The control server's port, token and workspace, when it is on (exits 2 on a bad configuration).
+/// The control server's port, token and workspace, when it is on (exits 2 on a bad configuration, after `release` let go of
+/// what other launches wait for).
 fn control_setup(
     cli_port: Option<u16>,
     auth: localraster_automation::args::ControlArgs,
     automation: &localraster_automation::args::AutomationArgs,
     log: Option<&std::path::Path>,
+    release: impl Fn(),
 ) -> Option<(std::net::TcpListener, String, localraster_automation::workspace::AuthorizedWorkspace)> {
     let (port, warning) = control_port_for(cli_port, &integrations(services::prefs_file().as_deref()));
     if let Some(warning) = &warning {
         eprint!("{warning}");
     }
     let port = port?;
-    let failed = |error: String| -> ! { control_failed(&error, cli_port, log) };
+    let failed = |error: String| -> ! {
+        tell_control_failure(&error, cli_port, &release, |text| {
+            if startup_report::needs_dialog(false) {
+                startup_report::show_early(text, log);
+            }
+        });
+        std::process::exit(2)
+    };
     let listener = match std::net::TcpListener::bind(("127.0.0.1", port)) {
         Ok(listener) => listener,
         Err(error) => failed(format!("control server failed to bind 127.0.0.1:{port}: {error}")),
@@ -354,6 +361,14 @@ fn write_start_marker(sentinel: &gpu_startup::SharedSentinel, plan: &gpu_startup
 /// changes this process's exit status.
 const RELAUNCH_WATCH: std::time::Duration = std::time::Duration::from_secs(15);
 
+/// How the relaunch ended, when it was soon and badly.
+struct Ended {
+    /// `None` when a signal ended it.
+    code: Option<i32>,
+    /// The same, for the log and the dialog.
+    says: String,
+}
+
 /// The status of `child` when it ends with a failure within `limit`; `None` once it has run that long or ended well.
 fn early_failure(child: &mut std::process::Child, limit: std::time::Duration) -> Option<std::process::ExitStatus> {
     let deadline = std::time::Instant::now() + limit;
@@ -366,6 +381,107 @@ fn early_failure(child: &mut std::process::Child, limit: std::time::Duration) ->
                 log::warn!("couldn't watch the relaunch: {error}");
                 return None;
             }
+        }
+    }
+}
+
+/// Whether a relaunch that ended with `code` said nothing of its failure.
+fn ended_untold(_code: Option<i32>) -> bool {
+    false
+}
+
+/// What this start holds that a relaunch needs for itself. The control port is not here: its listener goes with the closure
+/// given to `run_native`.
+struct Held<'a> {
+    #[cfg(not(target_os = "macos"))]
+    instance: Option<&'a single_instance::Primary>,
+    sentinel: &'a gpu_startup::SharedSentinel,
+    /// The marker of the start before this one.
+    previous: &'a gpu_startup::Previous,
+    /// A renderer that fails leaves the marker, for the next start to use a safer backend.
+    keep_marker: bool,
+}
+
+/// The window as [`run`] opens it: `run_native`, with everything it takes.
+fn opening<'app>(name: &'app str, options: eframe::NativeOptions, create: eframe::AppCreator<'app>) -> impl FnOnce() -> eframe::Result + 'app {
+    move || eframe::run_native(name, options, create)
+}
+
+/// How a start ended.
+struct Finished {
+    /// What `main` answers with.
+    result: eframe::Result,
+    /// The failure nobody told the person yet.
+    untold: Option<String>,
+}
+
+/// Opens the window and stays until it is gone, then lets go of what this start `held`. A renderer that fails before the app
+/// exists starts the app again in CPU compatibility mode: `retry` allows it, `spawn` starts it, given the reason, and `watch`
+/// waits for it.
+fn run<C>(
+    held: &Held<'_>,
+    open: impl FnOnce() -> eframe::Result,
+    retry: impl FnOnce() -> bool,
+    spawn: impl FnOnce(&str) -> std::io::Result<C>,
+    watch: impl FnOnce(&mut C, std::time::Duration) -> Option<Ended>,
+) -> Finished {
+    let take_marker = || held.sentinel.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    let result = open();
+    // The window is gone: refuse further files and free the lock, so a launch that is waiting (or
+    // the CPU-compatibility relaunch below) becomes the primary instead of handing its files to a
+    // process that is exiting.
+    #[cfg(not(target_os = "macos"))]
+    if let Some(primary) = held.instance {
+        primary.shutdown();
+    }
+    // Closed or failed outside graphics initialization: not a driver crash. A renderer error
+    // keeps the marker, so the next start tries a safer backend, unless there is no safer one:
+    // a failed CPU start would otherwise pin every later start to CPU.
+    let renderer_error = gpu_startup::keep_marker_after_run(&result);
+    if !(renderer_error && held.keep_marker)
+        && let Some(mut s) = take_marker()
+    {
+        if result.is_err()
+            && !renderer_error
+            && let Some(marker) = held.previous.crashed()
+        {
+            // This failure supplies no new graphics-crash evidence: retain the previous
+            // marker, rather than recording this attempt's fallback backend.
+            if let Err(error) = s.write(marker.clone()) {
+                log::warn!("couldn't restore previous GPU startup marker: {error}");
+            }
+        } else {
+            s.finish();
+        }
+    }
+    let Err(error) = &result else { return Finished { result, untold: None } };
+    let reason = error.to_string();
+    log::error!("Local Raster could not start: {reason}");
+    // Retry in a fresh process: winit event loops cannot be recreated reliably in-process. This one goes on while the new one
+    // starts, so what a start needs for itself is free by now: the single instance (`shutdown` above), the control port
+    // (its listener went with the closure given to `run_native`) and the GPU marker (`finish` here). The log's lock is not:
+    // this process writes `localraster.log` until it ends, so the new one writes `localraster-<pid>.log` for its whole session.
+    // Only renderer initialization failures qualify; never restart after editing has begun.
+    if !(renderer_error && retry()) {
+        return Finished { result, untold: Some(reason) };
+    }
+    if let Some(s) = take_marker() {
+        s.finish();
+    }
+    match spawn(&reason) {
+        Ok(mut child) => match watch(&mut child, RELAUNCH_WATCH) {
+            None => Finished { result: Ok(()), untold: None },
+            // This process still answers with a failure: a script that started it must not read success.
+            Some(ended) => {
+                log::error!("CPU compatibility mode did not start either: {}", ended.says);
+                let untold = ended_untold(ended.code)
+                    .then(|| format!("{reason}\n\nLocal Raster then started again in CPU mode, which stopped without saying why ({}).", ended.says));
+                Finished { result, untold }
+            }
+        },
+        Err(error) => {
+            log::error!("could not start CPU compatibility mode: {error}");
+            Finished { result, untold: Some(reason) }
         }
     }
 }
@@ -429,7 +545,13 @@ fn main() -> eframe::Result {
     let _ = (new_instance, &launch_options);
 
     // Bind and authenticate the authorized control listener before display/GPU initialization.
-    let control = control_setup(control_port, auth, &automation, logger.and_then(logging::AppLogger::path).as_deref());
+    let release = || {
+        #[cfg(not(target_os = "macos"))]
+        if let Some(primary) = single_instance {
+            primary.shutdown();
+        }
+    };
+    let control = control_setup(control_port, auth, &automation, logger.and_then(logging::AppLogger::path).as_deref(), release);
 
     #[cfg(target_os = "linux")]
     let native_session = linux_libs::session_from_env(|name| std::env::var(name).ok());
@@ -527,7 +649,7 @@ fn main() -> eframe::Result {
     let app_created = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let created_in_callback = app_created.clone();
     let started_sentinel = sentinel.clone();
-    let result = eframe::run_native(
+    let open = opening(
         "Local Raster",
         options,
         Box::new(move |cc| {
@@ -724,74 +846,37 @@ fn main() -> eframe::Result {
             Ok(Box::new(app))
         }),
     );
-    // The window is gone: refuse further files and free the lock, so a launch that is waiting (or
-    // the CPU-compatibility relaunch below) becomes the primary instead of handing its files to a
-    // process that is exiting.
-    #[cfg(not(target_os = "macos"))]
-    if let Some(primary) = single_instance {
-        primary.shutdown();
-    }
-    // Closed or failed outside graphics initialization: not a driver crash. A renderer error
-    // keeps the marker, so the next start tries a safer backend, unless there is no safer one:
-    // a failed CPU start would otherwise pin every later start to CPU.
-    let renderer_error = gpu_startup::keep_marker_after_run(&result);
-    if !(renderer_error && keep_marker)
-        && let Some(mut s) = sentinel.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()
-    {
-        if result.is_err()
-            && !renderer_error
-            && let Some(marker) = previous.crashed()
-        {
-            // This failure supplies no new graphics-crash evidence: retain the previous
-            // marker, rather than recording this attempt's fallback backend.
-            if let Err(error) = s.write(marker.clone()) {
-                log::warn!("couldn't restore previous GPU startup marker: {error}");
-            }
-        } else {
-            s.finish();
-        }
-    }
-    // Retry in a fresh process: winit event loops cannot be recreated reliably in-process. This one goes on while the new one
-    // starts, so what a start needs for itself is free by now: the single instance (`shutdown` above), the control port
-    // (its listener went with the closure given to `run_native`) and the GPU marker (`finish` below).
-    // Only renderer initialization failures qualify; never restart after editing has begun.
-    if retry_cpu && !app_created.load(std::sync::atomic::Ordering::Relaxed) && matches!(&result, Err(eframe::Error::Wgpu(_))) {
-        let reason = result.as_ref().err().map(ToString::to_string).unwrap_or_default();
-        if let Some(s) = sentinel.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
-            s.finish();
-        }
-        if let Ok(exe) = std::env::current_exe() {
-            // `--safe-gpu` first: after a `--`, it would be a file name.
-            let launched = std::process::Command::new(exe)
-                .arg("--safe-gpu")
-                .args(std::env::args_os().skip(1))
-                .env_remove("WGPU_BACKEND")
-                .env("LOCALRASTER_GPU_STARTUP_FAILURE", &reason)
-                .spawn();
-            match launched {
-                Ok(mut child) => match early_failure(&mut child, RELAUNCH_WATCH) {
-                    None => return Ok(()),
-                    // It has told its own failure; this process still answers with one.
-                    Some(status) => {
-                        log::error!("CPU compatibility mode did not start either: {status}");
-                        return result;
-                    }
-                },
-                Err(error) => log::error!("could not start CPU compatibility mode: {error}"),
-            }
-        }
-    }
+    let held = Held {
+        #[cfg(not(target_os = "macos"))]
+        instance: single_instance.as_ref(),
+        sentinel: &sentinel,
+        previous: &previous,
+        keep_marker,
+    };
+    let relaunch = |reason: &str| {
+        // `--safe-gpu` first: after a `--`, it would be a file name.
+        std::process::Command::new(std::env::current_exe()?)
+            .arg("--safe-gpu")
+            .args(std::env::args_os().skip(1))
+            .env_remove("WGPU_BACKEND")
+            .env("LOCALRASTER_GPU_STARTUP_FAILURE", reason)
+            .spawn()
+    };
+    let watch = |child: &mut std::process::Child, limit| {
+        let status = early_failure(child, limit)?;
+        Some(Ended { code: status.code(), says: format!("process {}, {status}", child.id()) })
+    };
+    let finished = run(&held, open, || retry_cpu && !app_created.load(std::sync::atomic::Ordering::Relaxed), relaunch, watch);
     // A launch that fails before a window exists leaves nothing on screen, and a desktop launch
-    // has no console for the `Err` above: log it, then say why in a native dialog with the log
+    // has no console for the `Err` above: say why in a native dialog with the log
     // file to attach (#7643). A terminal or automation launch can read standard error or the
     // exit status instead, so it keeps the silent exit.
-    if let Err(error) = &result {
-        log::error!("Local Raster could not start: {error}");
-        if startup_report::needs_dialog(control_port.is_some()) {
-            startup_report::show(&error.to_string(), &started_renderer, started_note.as_deref(), logger.and_then(logging::AppLogger::path).as_deref());
-        }
+    if let Some(error) = &finished.untold
+        && startup_report::needs_dialog(control_port.is_some())
+    {
+        startup_report::show(error, &started_renderer, started_note.as_deref(), logger.and_then(logging::AppLogger::path).as_deref());
     }
-    result
+    finished.result
 }
 
 /// Tests that spawn child processes hold this for reading, tests that check who holds a file lock
@@ -830,28 +915,109 @@ mod tests {
         assert!(super::early_failure(&mut ends_well, Duration::from_secs(60)).is_none());
     }
 
-    /// This process waits while the relaunch starts: what it held must be free for the other one before the wait.
+    fn renderer_failure() -> eframe::Result {
+        Err(eframe::Error::Wgpu(eframe::egui_wgpu::WgpuError::CustomNativeAdapterSelectionError("no adapter".into())))
+    }
+
+    /// Runs a start whose window ends with `result`, and whose relaunch ends as `ended` says; how it finished, and whether
+    /// the relaunch was started and waited for.
+    fn finish(result: eframe::Result, retry: bool, ended: Option<super::Ended>) -> (super::Finished, Vec<&'static str>) {
+        let sentinel = Default::default();
+        let held = super::Held {
+            #[cfg(not(target_os = "macos"))]
+            instance: None,
+            sentinel: &sentinel,
+            previous: &super::gpu_startup::Previous::Clean,
+            keep_marker: false,
+        };
+        let steps = std::cell::RefCell::new(Vec::new());
+        let spawn = |reason: &str| {
+            assert!(reason.contains("no adapter"), "{reason}");
+            steps.borrow_mut().push("started");
+            Ok(())
+        };
+        let watch = |(): &mut (), limit| {
+            assert_eq!(limit, super::RELAUNCH_WATCH);
+            steps.borrow_mut().push("waited for");
+            ended
+        };
+        let finished = super::run(&held, || result, || retry, spawn, watch);
+        (finished, steps.into_inner())
+    }
+
+    /// The first process waits while the relaunch starts: what it held must be free for the other one by then.
     #[test]
     #[cfg(not(target_os = "macos"))]
     fn a_relaunch_finds_everything_a_start_needs_free() {
-        use super::{gpu_startup::Sentinel, single_instance};
+        use super::{gpu_startup, gpu_startup::Sentinel, single_instance};
         let _spawns = super::no_child_spawns();
         let dir = super::test_temp::temp_dir();
         let single_instance::Launch::Primary(primary) = single_instance::claim(&dir, &[]) else { panic!("the first start is the primary") };
-        let (_, sentinel) = Sentinel::begin(&dir);
+        let (previous, sentinel) = Sentinel::begin(&dir);
         let mut sentinel = sentinel.expect("the marker is locked");
-        sentinel.write(super::gpu_startup::Marker { backend: "auto".into(), ..Default::default() }).unwrap();
+        sentinel.write(gpu_startup::Marker { backend: "auto".into(), ..Default::default() }).unwrap();
+        let sentinel: gpu_startup::SharedSentinel = std::sync::Arc::new(std::sync::Mutex::new(Some(sentinel)));
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
-        // The window never opened: `run_native` drops its closure, listener included, and `main` does the other two.
-        let closure: Box<dyn FnOnce()> = Box::new(move || drop(listener));
-        drop(closure);
-        primary.shutdown();
-        sentinel.finish();
-        assert!(matches!(single_instance::claim(&dir, &[]), single_instance::Launch::Primary(_)), "the relaunch would hand its files to a process that ends");
-        let (previous, sentinel) = Sentinel::begin(&dir);
-        assert!(previous.crashed().is_none() && sentinel.is_some(), "the relaunch would take this start for a crash, or have no marker");
-        std::net::TcpListener::bind(("127.0.0.1", port)).expect("the relaunch would not get its control port");
+        // As `run_native` is given it: the closure that would make the app has the listener.
+        let make_app: Box<dyn FnOnce()> = Box::new(move || drop(listener));
+        let open = || {
+            drop(make_app);
+            renderer_failure()
+        };
+        let started = std::cell::Cell::new(false);
+        let spawn = |_: &str| {
+            let claimed = single_instance::claim(&dir, &[]);
+            assert!(matches!(claimed, single_instance::Launch::Primary(_)), "the relaunch would hand its files to a process that ends");
+            let (previous, sentinel) = Sentinel::begin(&dir);
+            assert!(previous.crashed().is_none() && sentinel.is_some(), "the relaunch would take this start for a crash, or have no marker");
+            std::net::TcpListener::bind(("127.0.0.1", port)).expect("the relaunch would not get its control port");
+            started.set(true);
+            Ok(())
+        };
+        let held = super::Held { instance: Some(&primary), sentinel: &sentinel, previous: &previous, keep_marker: true };
+        let finished = super::run(&held, open, || true, spawn, |(), _| None);
+        assert!(started.get() && finished.result.is_ok() && finished.untold.is_none());
+    }
+
+    #[test]
+    fn only_a_renderer_that_fails_before_the_app_exists_starts_again() {
+        let (finished, steps) = finish(Ok(()), true, None);
+        assert!(finished.result.is_ok() && finished.untold.is_none() && steps.is_empty());
+        let (finished, steps) = finish(renderer_failure(), false, None);
+        assert!(finished.result.is_err() && finished.untold.is_some() && steps.is_empty());
+        let display = std::io::Error::other("no display");
+        let (finished, steps) = finish(Err(eframe::Error::AppCreation(Box::new(display))), true, None);
+        assert!(finished.result.is_err() && finished.untold.is_some_and(|said| said.contains("no display")) && steps.is_empty());
+    }
+
+    /// The first process answers for both, and the person hears of a failure once.
+    #[test]
+    fn the_first_process_waits_for_the_relaunch_and_answers_with_its_failure() {
+        let ended = |code| Some(super::Ended { code, says: "how it ended".into() });
+        let (finished, steps) = finish(renderer_failure(), true, None);
+        assert!(finished.result.is_ok() && finished.untold.is_none());
+        assert_eq!(steps, ["started", "waited for"]);
+        // It said why itself.
+        let (finished, steps) = finish(renderer_failure(), true, ended(Some(1)));
+        assert!(finished.result.is_err() && finished.untold.is_none());
+        assert_eq!(steps, ["started", "waited for"]);
+        // It could not.
+        let (finished, _) = finish(renderer_failure(), true, ended(Some(0xC000_0005_u32 as i32)));
+        let said = finished.untold.expect("nothing appears, and nobody knows why");
+        assert!(finished.result.is_err() && said.contains("no adapter") && said.contains("how it ended"), "{said}");
+    }
+
+    /// This program ends with 1 or 2 after it said why. A driver or a panic that ends it says nothing on the screen.
+    #[test]
+    fn a_crash_is_told_apart_from_a_failure_the_app_handled() {
+        for handled in [1, 2] {
+            assert!(!super::ended_untold(Some(handled)), "{handled}");
+        }
+        // An access violation, a stack overflow, a panic, a signal.
+        for crash in [Some(0xC000_0005_u32 as i32), Some(0xC000_00FD_u32 as i32), Some(101), None] {
+            assert!(super::ended_untold(crash), "{crash:?}");
+        }
     }
 
     /// `--control` and its environment variable are a script's; the port in Preferences is a person's.
@@ -860,6 +1026,31 @@ mod tests {
         assert_eq!(super::control_failure_dialog("the port is taken", Some(7700)), None);
         let text = super::control_failure_dialog("the port is taken", None).unwrap();
         assert!(text.contains("the port is taken") && text.contains("Control Port"), "{text}");
+        // The way out: Preferences can't be opened while the app doesn't start.
+        assert!(text.contains("--control"), "{text}");
+        let prefs = localraster_engine::prefs::Integrations { allow_agent_control: true, control_port: 7700 };
+        assert_eq!(super::control_port_for(Some(7701), &prefs), (Some(7701), None), "the command line wins");
+    }
+
+    /// The dialog may stay open for hours: a file opened meanwhile must not wait for this process to take it.
+    #[test]
+    #[cfg(not(target_os = "macos"))]
+    fn the_dialog_of_a_control_failure_holds_no_other_launch() {
+        use super::single_instance::{Launch, claim};
+        let _spawns = super::no_child_spawns();
+        let dir = super::test_temp::temp_dir();
+        let Launch::Primary(primary) = claim(&dir, &[]) else { panic!("the first start is the primary") };
+        let mut shown = false;
+        super::tell_control_failure(
+            "the port is taken",
+            None,
+            || primary.shutdown(),
+            |_| {
+                shown = true;
+                assert!(matches!(claim(&dir, &[]), Launch::Primary(_)), "the other launch waits for a process that only shows a dialog");
+            },
+        );
+        assert!(shown);
     }
 
     #[test]

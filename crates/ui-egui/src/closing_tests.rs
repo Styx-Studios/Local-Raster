@@ -76,12 +76,29 @@ fn frame(app: &mut LocalRasterApp) -> crate::state::TransformSession {
     frame
 }
 
-/// Opens a full-window tool over a document without changes.
-fn invoke(app: &mut LocalRasterApp, command: &str) {
-    change(app);
+/// Counts the document as saved, so that only what the case adds afterwards can hold.
+fn saved(app: &mut LocalRasterApp) {
     let st = app.session.active_mut().unwrap();
     st.saved_revision = st.revision;
     assert!(can_start(app), "only what the case adds holds");
+}
+
+/// A raw file opened a moment ago.
+fn raw_file(app: &LocalRasterApp) -> crate::camera_raw_ui::RawOpen {
+    crate::camera_raw_ui::RawOpen {
+        document: app.session.active().unwrap().doc.id,
+        name: "a.dng".into(),
+        path: None,
+        bytes: None,
+        developed_with: Default::default(),
+        demosaic: Default::default(),
+    }
+}
+
+/// Opens a full-window tool over a document without changes.
+fn invoke(app: &mut LocalRasterApp, command: &str) {
+    change(app);
+    saved(app);
     crate::menus::invoke(app, &egui::Context::default(), command, json!({})).unwrap();
     assert!(!app.has_unsaved_work());
 }
@@ -183,6 +200,34 @@ fn an_update_waits_for_everything_a_close_would_lose() {
             st.saved_revision = st.revision;
             crate::menus::invoke(app, &egui::Context::default(), "filter.liquify", json!({})).unwrap();
             assert!(app.distort.active() && !app.has_unsaved_work());
+        }),
+        ("strokes of the Remove tool that wait for Enter", |app| {
+            app.ui.tool = Tool::Remove;
+            app.ui.tool_options.remove_after_each_stroke = false;
+            crate::retouch_ui::remove_pending_add(app, &[[2.0, 2.0, 1.0], [9.0, 9.0, 1.0]]);
+            assert!(crate::retouch_ui::remove_pending_live(app) && !app.has_unsaved_work());
+        }),
+        ("the box of the symmetry", |app| {
+            app.ui.tool = Tool::Brush;
+            app.run("paint.setSymmetry", json!({"mode": "vertical"})).unwrap();
+            saved(app);
+            crate::symmetry_ui::begin(app).unwrap();
+            assert!(app.ui.symmetry_transform.is_some() && !app.has_unsaved_work());
+        }),
+        ("a raw file about to open in Camera Raw", |app| app.pending_raw_open = Some(raw_file(app))),
+        ("a raw file between two steps of its development", |app| {
+            let raw = raw_file(app);
+            app.raw_redevelop.push(crate::camera_raw_ui::Redevelop::landed(raw));
+            assert!(app.session.jobs().is_empty());
+        }),
+        ("the choice of a program for an SVG", |app| {
+            const SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="12" height="8"><rect width="12" height="8" fill="red"/></svg>"#;
+            app.services.open_external_svg = Some(Box::new(|_, _| Err("no program is started by a test".into())));
+            localraster_engine::file_cmds::place_bytes(&mut app.session, "a.svg", SVG.to_vec(), None, &json!({"smartObject": true})).unwrap();
+            app.sync_views();
+            saved(app);
+            crate::smart_svg_ui::intercept(app, "layer.smartObjects.editContents", &json!({})).unwrap().unwrap();
+            assert!(app.smart_svg.modal_open() && !app.has_unsaved_work());
         }),
         ("a question about unsaved changes", |app| {
             change(app);
@@ -404,6 +449,11 @@ fn a_writer_that_never_answers_does_not_hold_the_end_of_the_session() {
     // It is still being written: no second copy of the same revision is asked for.
     session_end(&mut app, SessionEndPhase::Ending);
     assert_eq!(recovery.take(), Vec::<String>::new());
+    // A newer change is asked for all the same: the writer keeps the newest of what waits.
+    change(&mut app);
+    let revision = app.session.active().unwrap().revision;
+    crate::prefs_ui::queue_recovery_copies(&mut app);
+    assert!(recovery.take().iter().all(|asked| asked.ends_with(&format!(" {revision}"))));
     // The system gives both phases about five seconds together.
     assert!(start.elapsed() < Duration::from_secs(4), "{:?}", start.elapsed());
 }
@@ -478,4 +528,51 @@ fn a_recovery_copy_that_could_not_be_deleted_is_tried_again() {
     crate::prefs_ui::retry_discards_now(&mut app);
     crate::prefs_ui::tick(&mut app, &ctx);
     assert_eq!(recovery.take(), Vec::<String>::new(), "it is gone");
+}
+
+/// An app whose document has a recovery copy and was then saved, with its deletion refused `refused` times from now on.
+fn saved_with_a_copy(recovery: &Recovery, services: Services, refused: u32) -> (LocalRasterApp, String) {
+    let mut app = app_with(services);
+    change(&mut app);
+    crate::prefs_ui::queue_recovery_copies(&mut app);
+    let st = app.session.active_mut().unwrap();
+    st.saved_revision = st.revision;
+    let discard = format!("discard {}", st.doc.id.0);
+    recovery.take();
+    *recovery.refuse.lock().unwrap() = refused;
+    (app, discard)
+}
+
+/// No frame comes any more once the app or the session ends: the deletions still owed are asked for there.
+#[test]
+fn the_end_of_the_app_and_of_the_session_tries_the_refused_deletions_again() {
+    let recovery = Recovery::default();
+    let (mut app, discard) = saved_with_a_copy(&recovery, recovery.services(), 2);
+    let ctx = egui::Context::default();
+    crate::prefs_ui::tick(&mut app, &ctx);
+    crate::prefs_ui::tick(&mut app, &ctx);
+    assert_eq!(recovery.take(), [discard.clone()], "not at every frame");
+    session_end(&mut app, SessionEndPhase::Query);
+    assert_eq!(recovery.take(), [discard.clone()], "the first phase");
+    session_end(&mut app, SessionEndPhase::Ending);
+    assert_eq!(recovery.take(), [discard], "the second phase");
+    app.on_exit();
+    assert_eq!(recovery.take(), Vec::<String>::new(), "it is gone");
+
+    let (mut app, discard) = saved_with_a_copy(&recovery, recovery.services(), 1);
+    crate::prefs_ui::tick(&mut app, &ctx);
+    app.on_exit();
+    assert_eq!(recovery.take(), [discard.clone(), discard], "the end of the app");
+}
+
+/// To delete a copy still being written is to wait for the disk, which the end of the session has no time for.
+#[test]
+fn the_end_of_the_session_does_not_wait_to_delete_a_copy_still_being_written() {
+    let recovery = Recovery::default();
+    let services = Services { autosave_results: Some(Box::new(Vec::new)), ..recovery.services() };
+    let (mut app, discard) = saved_with_a_copy(&recovery, services, 0);
+    session_end(&mut app, SessionEndPhase::Query);
+    assert_eq!(recovery.take(), Vec::<String>::new());
+    app.on_exit();
+    assert_eq!(recovery.take(), [discard]);
 }

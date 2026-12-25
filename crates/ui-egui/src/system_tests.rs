@@ -361,6 +361,13 @@ fn the_scan_sees_other_names_and_every_test_file() {
         (VIEW, "use rfd::{AsyncFileDialog as Panel};"),
         (VIEW, "use craft_print::{\n    submit,\n};"),
         (VIEW, "use craft_print::rgb as gdi;"),
+        (VIEW, "use craft_print::{\n    Printer,\n    rgb::{self, print},\n};"),
+        (VIEW, "use craft_print::rgb::*;"),
+        // A file may do what it is listed for, and only that.
+        (SERVICES, "use craft_print::submit;"),
+        (PRINT, "use arboard as paste;"),
+        (PRINT, "#[cfg(test)]\nmod tests {\n    let list = craft_print::printers();"),
+        (SERVICES, "#[cfg(test)]\nmod tests {\n    let mut c = arboard::Clipboard::new();"),
         (VIEW, "let list = craft_print ::\n    printers();"),
         (VIEW, "let pick = dialog\n    .pick_file\n    ();"),
         (VIEW, "Services { system_printers:\n    true, ..Default::default() }"),
@@ -382,6 +389,10 @@ fn the_scan_sees_other_names_and_every_test_file() {
     assert!(missed.is_empty(), "not seen: {missed:#?}");
     let clean = "use std::fmt::Write as _;\n// arboard::\nlet a = craft_print::printers_parsed(q, None);\nlet b = my_config_dir();";
     assert_eq!(reached(VIEW, clean), Vec::<String>::new());
+    let types = "use craft_print::{Printer, rgb::{Primitive, Shape}};";
+    assert_eq!(reached(VIEW, types), Vec::<String>::new(), "names that reach nothing");
+    let listed = "use craft_print::rgb::{print, printers};\nlet list = craft_print::printers();";
+    assert_eq!(reached(PRINT, listed), Vec::<String>::new());
 }
 
 /// The services of the desktop app are made by `main`; its tests may make them without folders.

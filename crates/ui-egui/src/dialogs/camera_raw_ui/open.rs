@@ -154,6 +154,14 @@ pub struct Redevelop {
     defaults: localraster_engine::prefs::RawDefaults,
 }
 
+#[cfg(test)]
+impl Redevelop {
+    /// One whose job is not in the session any more: it landed, and its Camera Raw step did not start yet.
+    pub(crate) fn landed(raw: RawOpen) -> Self {
+        Self { job: localraster_engine::jobs::JobId(0), params: Default::default(), raw, filter_step: false, defaults: Default::default() }
+    }
+}
+
 /// The sliders a raw open applies while developing, before the tone curve (as Camera Raw does).
 pub(super) fn raw_stage(p: &CameraRaw) -> localraster_io::raw::Tone {
     localraster_io::raw::Tone { shadows: p.shadows, highlights: p.highlights, clarity: p.clarity, texture: p.texture, dehaze: p.dehaze }
