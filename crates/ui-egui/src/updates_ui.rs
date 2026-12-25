@@ -115,8 +115,8 @@ fn check_status(status: &Status) -> craft_update::updater::Status {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use craft_update::Paths;
     use crate::{Services, menus};
+    use craft_update::Paths;
     use localraster_engine::{Session, updates_cmds::Release};
     use std::sync::{Arc, Mutex, mpsc};
 

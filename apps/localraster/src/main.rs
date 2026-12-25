@@ -530,8 +530,7 @@ fn main() -> eframe::Result {
             let automation = control.as_ref().map(|(_, _, workspace)| workspace.clone());
             let folders = services::Folders { config: services::config_dir(), recovery: services::recovery_dir() };
             let mut services = services::native(automation, folders);
-            services.updater =
-                Some(craft_update::updater::Updater::new(&localraster_ui_egui::UPDATE_APP, localraster_engine::build_info::VERSION));
+            services.updater = Some(craft_update::updater::Updater::new(&localraster_ui_egui::UPDATE_APP, localraster_engine::build_info::VERSION));
             services.preset_store = presets;
             #[cfg(target_os = "linux")]
             let display = tablet::DisplayKind::of(cc);
