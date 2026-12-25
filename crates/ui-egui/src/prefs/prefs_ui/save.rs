@@ -222,6 +222,105 @@ fn link_updates(app: &mut LocalRasterApp, ctx: &egui::Context) {
     ctx.request_repaint_after(std::time::Duration::from_millis(wait));
 }
 
+/// Milliseconds between attempts to delete recovery data whose deletion was refused.
+const DISCARD_RETRY_MS: f64 = 30_000.0;
+
+/// Takes the outcomes of the background writes. A successful queue operation is not a successful disk write.
+fn take_autosave_results(app: &mut LocalRasterApp) {
+    let Some(results) = app.services.autosave_results.as_mut() else { return };
+    for (raw_id, revision, result) in results() {
+        let id = DocId(raw_id);
+        if app.prefs_rt.autosave_pending.get(&id) != Some(&revision) {
+            continue;
+        }
+        app.prefs_rt.autosave_pending.remove(&id);
+        match result {
+            Ok(()) => {
+                app.prefs_rt.autosaved.insert(id, revision);
+            }
+            Err(e) => autosave_failed(app, &e),
+        }
+    }
+}
+
+fn autosave_failed(app: &mut LocalRasterApp, error: &str) {
+    log::warn!("autosave failed: {error}");
+    let template = "Autosave failed: {error}";
+    app.ui.status = crate::i18n::fmt(tl!(template), &[("error", error)]);
+    app.ui.status_error = true;
+}
+
+/// Queues a recovery copy of every document changed since its last one.
+pub(crate) fn queue_recovery_copies(app: &mut LocalRasterApp) {
+    take_autosave_results(app);
+    let jobs: Vec<_> = app
+        .session
+        .documents()
+        .iter()
+        .filter(|d| {
+            let written = [&app.prefs_rt.autosaved, &app.prefs_rt.autosave_pending].iter().any(|copies| copies.get(&d.doc.id) == Some(&d.revision));
+            d.is_dirty() && !written
+        })
+        .map(|d| (d.doc.clone(), d.revision, d.path.clone()))
+        .collect();
+    for (doc, rev, path) in jobs {
+        let Some(save) = app.services.autosave.as_mut() else { return };
+        match save(&doc, rev, path.as_deref()) {
+            Ok(()) => {
+                if app.services.autosave_results.is_some() {
+                    app.prefs_rt.autosave_pending.insert(doc.id, rev);
+                } else {
+                    // Synchronous or mocked services report completion on return.
+                    app.prefs_rt.autosaved.insert(doc.id, rev);
+                }
+            }
+            Err(e) => autosave_failed(app, &e),
+        }
+    }
+}
+
+/// Waits up to `limit` for the queued copies to be on the disk; how many are not.
+pub(crate) fn wait_for_recovery_copies(app: &mut LocalRasterApp, limit: std::time::Duration) -> usize {
+    let start = std::time::Instant::now();
+    loop {
+        take_autosave_results(app);
+        if app.prefs_rt.autosave_pending.is_empty() || start.elapsed() >= limit {
+            return app.prefs_rt.autosave_pending.len();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+/// Saved or closed documents drop their recovery data. One that could not be deleted would come back on the next start as
+/// unsaved work, so it is tried again.
+fn discard_stale_copies(app: &mut LocalRasterApp, now: f64) {
+    let live: HashMap<DocId, bool> = app.session.documents().iter().map(|d| (d.doc.id, d.is_dirty())).collect();
+    let mut stale: Vec<DocId> = app.prefs_rt.autosaved.keys().filter(|id| live.get(id) != Some(&true)).copied().collect();
+    stale.extend(app.prefs_rt.autosave_pending.keys().filter(|id| live.get(*id) != Some(&true) && !app.prefs_rt.autosaved.contains_key(*id)).copied());
+    for id in &stale {
+        app.prefs_rt.autosaved.remove(id);
+        app.prefs_rt.autosave_pending.remove(id);
+    }
+    if now >= app.prefs_rt.next_discard_ms {
+        // A document changed again since has unsaved work: its data goes once it is saved or closed.
+        let (kept, ready): (Vec<_>, Vec<_>) = std::mem::take(&mut app.prefs_rt.undiscarded).into_iter().partition(|id| live.get(id) == Some(&true));
+        app.prefs_rt.undiscarded = kept;
+        for id in ready {
+            if !stale.contains(&id) {
+                stale.push(id);
+            }
+        }
+    }
+    let Some(discard) = app.services.discard_autosave.as_mut() else { return };
+    for id in stale {
+        if let Err(e) = discard(id.0) {
+            log::warn!("the recovery copy of a document that was saved or closed could not be deleted: {e}");
+            app.prefs_rt.undiscarded.push(id);
+            app.prefs_rt.next_discard_ms = now + DISCARD_RETRY_MS;
+        }
+    }
+}
+
 /// Background autosave of documents with unsaved changes every N minutes (File Handling).
 fn autosave(app: &mut LocalRasterApp) {
     let fh = &app.session.prefs().file_handling;
@@ -229,39 +328,10 @@ fn autosave(app: &mut LocalRasterApp) {
     if app.services.autosave.is_none() {
         return;
     }
-    // A successful queue operation is not a successful disk write. Poll each frame,
-    // including frames before the next autosave interval, so failures are visible.
-    if let Some(results) = app.services.autosave_results.as_mut() {
-        for (raw_id, revision, result) in results() {
-            let id = DocId(raw_id);
-            if app.prefs_rt.autosave_pending.get(&id) != Some(&revision) {
-                continue;
-            }
-            app.prefs_rt.autosave_pending.remove(&id);
-            match result {
-                Ok(()) => {
-                    app.prefs_rt.autosaved.insert(id, revision);
-                }
-                Err(e) => {
-                    let template = "Autosave failed: {error}";
-                    app.ui.status = crate::i18n::fmt(tl!(template), &[("error", &e)]);
-                    app.ui.status_error = true;
-                }
-            }
-        }
-    }
+    // Poll each frame, including frames before the next autosave interval, so failures are visible.
+    take_autosave_results(app);
     let now = crate::gpu_canvas::now_ms();
-    // Saved or closed documents drop their recovery data.
-    let live: HashMap<DocId, bool> = app.session.documents().iter().map(|d| (d.doc.id, d.is_dirty())).collect();
-    let mut stale: Vec<DocId> = app.prefs_rt.autosaved.keys().filter(|id| live.get(id) != Some(&true)).copied().collect();
-    stale.extend(app.prefs_rt.autosave_pending.keys().filter(|id| live.get(*id) != Some(&true) && !app.prefs_rt.autosaved.contains_key(*id)).copied());
-    for id in stale {
-        app.prefs_rt.autosaved.remove(&id);
-        app.prefs_rt.autosave_pending.remove(&id);
-        if let Some(d) = app.services.discard_autosave.as_mut() {
-            let _ = d(id.0);
-        }
-    }
+    discard_stale_copies(app, now);
     if !on {
         return;
     }
@@ -274,37 +344,14 @@ fn autosave(app: &mut LocalRasterApp) {
         return;
     }
     app.prefs_rt.next_autosave_ms = now + interval;
-    let jobs: Vec<_> = app
-        .session
-        .documents()
-        .iter()
-        .filter(|d| d.is_dirty() && app.prefs_rt.autosaved.get(&d.doc.id) != Some(&d.revision) && !app.prefs_rt.autosave_pending.contains_key(&d.doc.id))
-        .map(|d| (d.doc.clone(), d.revision, d.path.clone()))
-        .collect();
-    for (doc, rev, path) in jobs {
-        if let Some(save) = app.services.autosave.as_mut() {
-            match save(&doc, rev, path.as_deref()) {
-                Ok(()) => {
-                    if app.services.autosave_results.is_some() {
-                        app.prefs_rt.autosave_pending.insert(doc.id, rev);
-                    } else {
-                        // Synchronous or mocked services report completion on return.
-                        app.prefs_rt.autosaved.insert(doc.id, rev);
-                    }
-                }
-                Err(e) => {
-                    let template = "Autosave failed: {error}";
-                    app.ui.status = crate::i18n::fmt(tl!(template), &[("error", &e)]);
-                    app.ui.status_error = true;
-                }
-            }
-        }
-    }
+    queue_recovery_copies(app);
 }
 
 /// Try the deletions that were refused on the next tick (tests).
 #[cfg(test)]
-pub(crate) fn retry_discards_now(_app: &mut LocalRasterApp) {}
+pub(crate) fn retry_discards_now(app: &mut LocalRasterApp) {
+    app.prefs_rt.next_discard_ms = 0.0;
+}
 
 /// Force the autosave timer to fire on the next tick (tests, `prefs` changes).
 pub fn autosave_now(app: &mut LocalRasterApp) {

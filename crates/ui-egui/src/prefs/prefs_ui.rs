@@ -36,6 +36,9 @@ pub struct Runtime {
     autosaved: HashMap<DocId, u64>,
     /// Queued writes must not masquerade as durable snapshots.
     autosave_pending: HashMap<DocId, u64>,
+    /// Documents whose recovery data could not be deleted, and when to try again.
+    undiscarded: Vec<DocId>,
+    next_discard_ms: f64,
     recovery_started: bool,
     recovery_queue: VecDeque<crate::Recoverable>,
     recovery_pending: Option<(JobId, String)>,
@@ -88,7 +91,7 @@ use graphics::{gpu_status_rows, rendering_mode_value};
 use save::SaveRetry;
 #[cfg(test)]
 pub(crate) use save::retry_discards_now;
-pub(crate) use save::save_preferences;
+pub(crate) use save::{queue_recovery_copies, save_preferences, wait_for_recovery_copies};
 #[cfg(test)]
 use save::{SAVE_RETRY_MAX_S, SAVE_RETRY_S, merge_changes, persist};
 pub use save::{autosave_now, tick};

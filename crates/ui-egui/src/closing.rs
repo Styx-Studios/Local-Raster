@@ -1,13 +1,52 @@
 //! What a close would lose, and what is written when there is no time to ask.
 //!
 //! An update closes the app through the normal path, whose question covers the documents alone, so it waits while anything
-//! else would go too ([`LocalRasterApp::holds_open_work`]).
+//! else would go too ([`LocalRasterApp::holds_open_work`]). The end of the Windows session asks nothing at all: what can be
+//! written then is written ([`LocalRasterApp::save_for_session_end`]).
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use craft_update::updater::{Action, Updater};
 
 use crate::LocalRasterApp;
+use crate::state::DialogKind;
+
+/// How long background work that reports nothing new still holds an update. It should end by itself; a printer driver or a
+/// network folder that never answers must not hold every update from then on.
+const STUCK: Duration = Duration::from_secs(10 * 60);
+
+/// How long one phase of the end of the session waits for the recovery copies. The system gives about five seconds for
+/// everything; a copy that takes longer goes on being written for as long as the process lives.
+const SESSION_END_WAIT: Duration = Duration::from_secs(2);
+
+/// The background work as it was last seen, and since when it has said the same.
+#[derive(Default)]
+pub(crate) struct Progress(Option<(String, Instant)>);
+
+impl Progress {
+    /// Takes what the work says at `now`; whether it is still worth waiting for.
+    fn moving(&mut self, says: String, now: Instant) -> bool {
+        if says.is_empty() {
+            self.0 = None;
+            return false;
+        }
+        match &self.0 {
+            Some((last, since)) if *last == says => now.saturating_duration_since(*since) < STUCK,
+            _ => {
+                self.0 = Some((says, now));
+                true
+            }
+        }
+    }
+}
+
+/// Whether a dialog of this kind holds what the person set or typed.
+fn holds(kind: DialogKind) -> bool {
+    match kind {
+        DialogKind::NewDocument | DialogKind::Command | DialogKind::LayerStyle => true,
+        DialogKind::About | DialogKind::Error => false,
+    }
+}
 
 impl LocalRasterApp {
     /// The update card for this frame (`show` is [`Updater::show_if`]). Returns the page it asks to open, if any.
@@ -31,8 +70,83 @@ impl LocalRasterApp {
         page
     }
 
-    pub(crate) fn holds_open_work(&mut self, _ctx: &egui::Context, _now: Instant) -> bool {
-        self.has_unsaved_work()
+    /// Whether closing the app now would lose something the person started. Each line ends by itself in a bounded time or
+    /// is on the screen for the person to end: what can stay for good out of sight is not here, or an update would never
+    /// install and nobody would know why. What a close loses all the same is in `AGENTS.md`.
+    pub(crate) fn holds_open_work(&mut self, ctx: &egui::Context, now: Instant) -> bool {
+        let says = self.background_work();
+        let working = self.closing_progress.moving(says, now);
+        // A stroke, a drag or a slider; a name being typed in a panel, which the click on the card ends.
+        let hands = ctx.input(|i| i.pointer.any_down()) || ctx.text_edit_focused();
+        self.has_unsaved_work() || working || hands || self.asking() || self.editing_in_a_dialog() || self.editing_on_the_canvas()
+    }
+
+    /// A question of the app or of the system waits for its answer, or for the file behind it.
+    fn asking(&self) -> bool {
+        self.discard.is_some()
+            || self.file_dialog_open()
+            || self.save_options_open()
+            || !self.held_opens.is_empty()
+            || self.held_preset_import.is_some()
+            || self.pending_raw_open.is_some()
+            || self.pending_after_prompt.is_some()
+            || self.smart_svg.modal_open()
+    }
+
+    fn editing_in_a_dialog(&self) -> bool {
+        self.ui.dialogs.iter().any(|dialog| holds(dialog.kind))
+            || self.ui.layers_panel_dialog.is_some()
+            || self.ui.analysis.dialog.is_some()
+            || self.ui.shell.dialog.is_some()
+            || self.ui.type_panels.spell.is_some()
+            || self.camera_raw.is_some()
+            || self.wide_angle.is_some()
+            // Liquify, Content-Aware Fill, Select and Mask, the warps, Vanishing Point: they end with their document's turn.
+            || self.distort.active()
+            || self.distort.gallery.is_some()
+    }
+
+    /// What is drawn over the document in front and is not in it yet. Each ends when another document or tool comes.
+    fn editing_on_the_canvas(&self) -> bool {
+        self.ui.transform.is_some()
+            || self.ui.type_transform.is_some()
+            || self.ui.cam_transform.is_some()
+            || self.ui.symmetry_transform.is_some()
+            || !self.drop_places.is_empty()
+            || self.ui.text_edit.is_some()
+            || self.ui.pen.is_some()
+            || !self.ui.polygon.is_empty()
+            || self.ui.magnetic.active()
+            || crate::crop_ui::pending(self)
+            || crate::perspective_crop_ui::pending(self)
+    }
+
+    /// What the work on other threads says of itself, empty when there is none.
+    fn background_work(&self) -> String {
+        use std::fmt::Write as _;
+        let mut says = String::new();
+        // Filters, opens, saves, prints: writing to a `String` can't fail.
+        for job in self.session.jobs() {
+            let _ = write!(says, "{:?} {} {};", job.id, job.progress, job.message);
+        }
+        if !self.raw_redevelop.is_empty() {
+            let _ = write!(says, "raw {};", self.raw_redevelop.len());
+        }
+        says
+    }
+
+    /// The session ends and nobody will answer a question: the changed documents go to crash recovery and the preferences
+    /// to their file. Runs inside the system's message: no dialog, and no wait without an end.
+    pub(crate) fn save_for_session_end(&mut self) {
+        // The copies are written on their own threads while the preferences are.
+        crate::prefs_ui::queue_recovery_copies(self);
+        if let Err(e) = crate::tool_memory::save_on_exit(self) {
+            log::warn!("Preferences: could not save them at the end of the session: {e}");
+        }
+        let left = crate::prefs_ui::wait_for_recovery_copies(self, SESSION_END_WAIT);
+        if left > 0 {
+            log::warn!("the session ends with {left} recovery copies still being written");
+        }
     }
 }
 

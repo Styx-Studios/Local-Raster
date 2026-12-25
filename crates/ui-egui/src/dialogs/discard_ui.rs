@@ -100,6 +100,10 @@ fn ask(app: &mut LocalRasterApp, prompt: Prompt) {
     if !matches!(reach(&prompt.id), Some(Reach::Target)) {
         show_tab(app, prompt.docs.first().copied());
     }
+    // The offer of an update is drawn over everything, this question included.
+    if let Some(updater) = app.updates_rt.updater.as_mut() {
+        updater.dismiss_offer();
+    }
     app.discard = Some(prompt);
 }
 

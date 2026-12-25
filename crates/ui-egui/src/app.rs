@@ -187,6 +187,7 @@ impl LocalRasterApp {
             slow_frames: Default::default(),
             prefs_rt: Default::default(),
             updates_rt,
+            closing_progress: Default::default(),
             discard: None,
             file_dialog: None,
             tiff_options: None,
@@ -229,6 +230,14 @@ impl eframe::App for LocalRasterApp {
         // callback is inert afterwards (it holds only a weak slot).
         let finished = self.captures.cancel_all("the application is closing");
         self.finish_captures(finished);
+    }
+
+    fn on_session_end(&mut self, ending: &eframe::SessionEnding) {
+        match ending.phase {
+            eframe::SessionEndPhase::Query | eframe::SessionEndPhase::Ending => self.save_for_session_end(),
+            // The app goes on; the copies stay until their documents are saved or closed.
+            eframe::SessionEndPhase::Cancelled => {}
+        }
     }
 
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
