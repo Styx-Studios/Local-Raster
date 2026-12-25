@@ -182,7 +182,6 @@ fn font_tweaks_ignore_bytes_without_metrics_or_weight_axes() {
     assert_eq!(data.tweak.coords, Default::default());
 }
 
-static DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 #[test]
 fn changing_language_resets_the_loader_once_and_reorders_scripts() {
@@ -206,10 +205,11 @@ fn changing_language_resets_the_loader_once_and_reorders_scripts() {
     });
 }
 
+/// The stand-in fonts, written once per test: their folder goes with the test that asked.
 fn fake_dir() -> PathBuf {
-    let mut g = DIR.lock().unwrap();
-    g.get_or_insert_with(|| {
-        let dir = crate::test_temp::temp_dir().join(format!("localraster-cjk-{}", std::process::id()));
+    thread_local!(static DIR: std::cell::OnceCell<PathBuf> = const { std::cell::OnceCell::new() });
+    let write = || {
+        let dir = crate::test_temp::temp_dir().join("cjk");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("font.ttf"), include_bytes!("../../../../../assets/fonts/Inter-Regular.ttf")).unwrap();
         std::fs::write(dir.join("empty.ttf"), b"").unwrap();
@@ -229,8 +229,8 @@ fn fake_dir() -> PathBuf {
         )
         .unwrap();
         dir
-    })
-    .clone()
+    };
+    DIR.with(|dir| dir.get_or_init(write).clone())
 }
 
 fn fake(name: &str) -> FontFile {
@@ -867,13 +867,13 @@ fn no_files(_: CjkScript) -> Vec<FontFile> {
 /// testable without depending on the host's fonts. Its content is the SC craft face (which
 /// covers the sample Han character).
 fn hant_system_file() -> Option<PathBuf> {
-    static FILE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    thread_local!(static FILE: std::cell::OnceCell<Option<PathBuf>> = const { std::cell::OnceCell::new() });
     let face = craft_fonts::CRAFT_FONTS.iter().find(|f| f.family == "Noto Sans CJK SC" && !f.bytes.is_empty())?;
-    FILE.get_or_init(|| {
-        let path = crate::test_temp::temp_dir().join(format!("localraster-hant-{}.otf", std::process::id()));
+    let write = || {
+        let path = crate::test_temp::temp_dir().join("hant.otf");
         std::fs::write(&path, face.bytes).ok().map(|()| path)
-    })
-    .clone()
+    };
+    FILE.with(|file| file.get_or_init(write).clone())
 }
 
 fn hant_files(script: CjkScript) -> Vec<FontFile> {
