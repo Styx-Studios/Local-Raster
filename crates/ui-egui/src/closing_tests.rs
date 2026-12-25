@@ -551,9 +551,9 @@ fn the_end_of_the_app_and_of_the_session_tries_the_refused_deletions_again() {
     let ctx = egui::Context::default();
     crate::prefs_ui::tick(&mut app, &ctx);
     crate::prefs_ui::tick(&mut app, &ctx);
-    assert_eq!(recovery.take(), [discard.clone()], "not at every frame");
+    assert_eq!(recovery.take(), [discard.as_str()], "not at every frame");
     session_end(&mut app, SessionEndPhase::Query);
-    assert_eq!(recovery.take(), [discard.clone()], "the first phase");
+    assert_eq!(recovery.take(), [discard.as_str()], "the first phase");
     session_end(&mut app, SessionEndPhase::Ending);
     assert_eq!(recovery.take(), [discard], "the second phase");
     app.on_exit();
