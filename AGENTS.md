@@ -104,11 +104,12 @@ process shows the dialog for it (not in a launch with `--control` or `LOCALRASTE
   preferences if they changed, and waits for the copies until 1.5 seconds after the phase began (two phases; the system gives
   about 5 seconds for everything). The preferences are written, and refused deletions tried again, on the interface's thread:
   that time comes out of the 1.5 seconds but has no limit of its own. A refused copy is tried once more in the next phase.
-  With Autosave off no copy is written, unlike when the graphics device is lost (`gpu_status::save_for_recovery`, upstream's).
+  The copies are written with Autosave off too, as when the graphics device is lost (`gpu_status::save_for_recovery`):
+  that preference stops the timer, and here the work would be lost with no question asked.
 - **Recovery copies** of a document wait one at a time: a newer one takes the place of the one waiting, so a disk that does not
   answer holds two snapshots at most. One that can't be deleted after its document was saved or closed is tried again every 30
   seconds, in each phase of the end of the session and when the app ends.
-- **Still lost:** at the end of the session, every unsaved change when Autosave is off, whatever is not in the document
+- **Still lost:** at the end of the session, whatever is not in the document
   yet (an open dialog, a transform, a crop, a path, a lasso or waiting Remove strokes) and a copy that Windows does not
   give time to finish (the document's previous copy stays). With an update, the undo history, an action still being
   recorded, and the link to an SVG open in an external editor. The other way round, a saved document comes back as unsaved

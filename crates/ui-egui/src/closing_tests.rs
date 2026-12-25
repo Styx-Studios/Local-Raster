@@ -475,16 +475,18 @@ fn slow_preferences_do_not_add_to_the_wait_for_the_copies() {
     assert!(start.elapsed() < Duration::from_secs(4), "{:?}", start.elapsed());
 }
 
-/// Preferences › File Handling › Autosave off: no copy of a document is made behind the person's back.
+/// Preferences › File Handling › Autosave off stops the timer, not this: the session ends without a question, and the
+/// changed document would be lost.
 #[test]
-fn the_end_of_the_session_respects_autosave_off() {
+fn the_end_of_the_session_writes_the_copy_with_autosave_off_too() {
     let recovery = Recovery::default();
     let mut app = app_with(recovery.services());
     app.run("prefs.set", json!({"path": "fileHandling.autosave", "value": false})).unwrap();
     change(&mut app);
     session_end(&mut app, SessionEndPhase::Query);
+    assert_eq!(recovery.take().len(), 1);
     session_end(&mut app, SessionEndPhase::Ending);
-    assert_eq!(recovery.take(), Vec::<String>::new());
+    assert_eq!(recovery.take(), Vec::<String>::new(), "nothing changed since the first phase");
 }
 
 #[test]

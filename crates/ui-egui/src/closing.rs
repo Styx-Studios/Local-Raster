@@ -139,14 +139,12 @@ impl LocalRasterApp {
     }
 
     /// The session ends and nobody will answer a question: the changed documents go to crash recovery and the preferences
-    /// to their file. Runs inside the system's message: no dialog, and no wait without an end. With Autosave off no copy of
-    /// a document is written that the person did not ask for.
+    /// to their file. Runs inside the system's message: no dialog, and no wait without an end. The copies are written with
+    /// Autosave off too: that preference turns the timer off, and here the work would be lost with no question asked.
     pub(crate) fn save_for_session_end(&mut self) {
         let deadline = Instant::now() + SESSION_END_WAIT;
         // The copies are written on their own threads while the preferences are.
-        if self.session.prefs().file_handling.autosave {
-            crate::prefs_ui::queue_recovery_copies(self);
-        }
+        crate::prefs_ui::queue_recovery_copies(self);
         if let Err(e) = crate::tool_memory::save_on_session_end(self) {
             log::warn!("Preferences: could not save them at the end of the session: {e}");
         }
