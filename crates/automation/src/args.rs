@@ -85,13 +85,15 @@ pub fn blank_env_is_unset(arg: Arg) -> Arg {
 /// binary name; a first one naming a subcommand selects whose arguments to look in) (#2491).
 ///
 /// An option it doesn't know is told by its name alone: a token stuck to its flag by anything but
-/// `=` would otherwise be printed, there and in the advice about `--`.
+/// `=` would otherwise be printed, there and in the advice about `--`. An argument that is no option
+/// (a file name where none is taken) is told whole.
 pub fn name_env_vars(mut error: clap::Error, cmd: &Command, args: &[OsString]) -> clap::Error {
     // `--flag value` or `--flag=value`.
     let given = |long: &str| args.iter().filter_map(|a| a.to_str()?.strip_prefix("--")?.strip_prefix(long)).any(|r| r.is_empty() || r.starts_with('='));
     let sub = args.first().and_then(|name| cmd.find_subcommand(name)).unwrap_or(cmd);
     if error.kind() == ErrorKind::UnknownArgument
         && let Some(ContextValue::String(shown)) = error.get(ContextKind::InvalidArg)
+        && shown.starts_with('-')
     {
         let name = craft_mcp::control_auth::option_name(shown).to_string();
         if name != *shown {
