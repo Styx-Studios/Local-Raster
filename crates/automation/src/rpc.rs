@@ -300,9 +300,9 @@ fn serve_tcp_connection(h: &Mutex<Headless>, stream: std::net::TcpStream, token:
         matches!(e.kind(), std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted | std::io::ErrorKind::BrokenPipe)
     }
     configure_stream(&stream)?;
-    let read = stream.try_clone()?;
-    let mut reader = std::io::BufReader::new(AuthDeadlineStream::new(read, auth_deadline));
-    let mut out = stream;
+    let stream = std::sync::Arc::new(stream);
+    let mut reader = std::io::BufReader::new(AuthDeadlineStream::new(stream.clone(), auth_deadline));
+    let mut out = &*stream;
     let mut line = String::new();
     let mut authenticated = false;
     loop {

@@ -83,10 +83,22 @@ pub fn blank_env_is_unset(arg: Arg) -> Arg {
 /// clap names the flag when a value from its variable is bad or conflicts with another, as if the
 /// flag had been given: name the variable instead when the flag isn't among `args` (without the
 /// binary name; a first one naming a subcommand selects whose arguments to look in) (#2491).
+///
+/// An option it doesn't know is told by its name alone: a token stuck to its flag by anything but
+/// `=` would otherwise be printed, there and in the advice about `--`.
 pub fn name_env_vars(mut error: clap::Error, cmd: &Command, args: &[OsString]) -> clap::Error {
     // `--flag value` or `--flag=value`.
     let given = |long: &str| args.iter().filter_map(|a| a.to_str()?.strip_prefix("--")?.strip_prefix(long)).any(|r| r.is_empty() || r.starts_with('='));
     let sub = args.first().and_then(|name| cmd.find_subcommand(name)).unwrap_or(cmd);
+    if error.kind() == ErrorKind::UnknownArgument
+        && let Some(ContextValue::String(shown)) = error.get(ContextKind::InvalidArg)
+    {
+        let name = craft_mcp::control_auth::option_name(shown).to_string();
+        if name != *shown {
+            error.insert(ContextKind::InvalidArg, ContextValue::String(name));
+            error.remove(ContextKind::Suggested);
+        }
+    }
     for kind in [ContextKind::InvalidArg, ContextKind::PriorArg] {
         let Some(ContextValue::String(shown)) = error.get(kind) else { continue };
         let Some(arg) = sub.get_arguments().find(|a| a.to_string() == *shown) else { continue };

@@ -404,11 +404,22 @@ impl RecoveryStore {
     }
 
     /// Document `doc_id` was saved or closed: remove its recovery data, both its own autosaves
-    /// and the entry it adopted.
+    /// and the entry it adopted. Data that could not be removed is still known, so this can be
+    /// called again.
     pub fn discard(&mut self, doc_id: u64) -> Result<()> {
-        let own = self.savers.remove(&doc_id).map_or(Ok(()), Autosaver::discard);
-        let adopted = self.adopted.remove(&doc_id).map_or(Ok(()), |key| remove_entry(&self.dir, &key));
-        own.and(adopted)
+        let own = self.savers.remove(&doc_id).map(|mut saver| {
+            saver.shutdown();
+            saver.key.clone()
+        });
+        let adopted = self.adopted.remove(&doc_id);
+        let mut result = Ok(());
+        for key in own.into_iter().chain(adopted) {
+            if let Err(e) = remove_entry(&self.dir, &key) {
+                self.adopted.insert(doc_id, key);
+                result = Err(e);
+            }
+        }
+        result
     }
 }
 

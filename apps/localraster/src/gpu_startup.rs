@@ -210,14 +210,22 @@ pub fn backends(plan: &Plan, os: Os) -> Option<wgpu::Backends> {
     })
 }
 
-/// Instance backends for `auto` on Windows (no `WGPU_BACKEND`) when `dx12_vendors`, the PCI vendor
-/// ids of the DX12 adapters, includes Intel: DX12, with GL as the last resort (see [`rank`]). An
-/// instance with Vulkan loads the Intel Vulkan driver before the adapter selector runs, and #4's
-/// crash is in that driver. `dx12_vendors` is called only for that plan; `None` keeps [`backends`]'
-/// choice.
+/// Instance backends for `auto` on Windows (no `WGPU_BACKEND`), from `dx12_vendors`, the PCI vendor
+/// ids of the DX12 adapters. An instance loads the driver of every backend it has before the adapter
+/// selector runs, so it gets only those the selector may pick:
+/// - no Vulkan with an Intel adapter: #4's crash is in its Vulkan driver;
+/// - no OpenGL when DX12 lists any adapter, WARP included: [`rank`] never prefers OpenGL to one, and
+///   a broken OpenGL driver can end the process as it loads.
+///
+/// `dx12_vendors` is called only for that plan. `None` keeps [`backends`]' choice: another plan, or
+/// nothing on DX12, when egui's default, OpenGL included, is what is left to try.
 pub fn windows_auto_backends(plan: &Plan, os: Os, dx12_vendors: impl FnOnce() -> Vec<u32>) -> Option<wgpu::Backends> {
     let auto = plan.env.is_none() && plan.backend == GpuBackend::Auto && os == Os::Windows;
-    (auto && dx12_vendors().contains(&INTEL)).then_some(wgpu::Backends::DX12 | wgpu::Backends::GL)
+    let vendors = if auto { dx12_vendors() } else { Vec::new() };
+    if vendors.is_empty() {
+        return None;
+    }
+    Some(if vendors.contains(&INTEL) { wgpu::Backends::DX12 } else { wgpu::Backends::PRIMARY })
 }
 
 /// The PCI vendor ids of the DX12 adapters, from a DX12-only instance (DXGI, no Vulkan driver)
@@ -384,11 +392,11 @@ pub fn configure(setup: &mut egui_wgpu::WgpuSetup, plan: &Plan, os: Os, wanted: 
             let env = std::env::var("WGPU_DX12_COMPILER").ok();
             create.instance_descriptor.backend_options.dx12.shader_compiler = dx12_compiler(env.as_deref(), exe.as_deref().and_then(Path::parent));
         }
-        let without_vulkan = windows_auto_backends(plan, os, || dx12_vendors(&create.instance_descriptor));
-        if let Some(b) = without_vulkan {
+        let narrowed = windows_auto_backends(plan, os, || dx12_vendors(&create.instance_descriptor));
+        if let Some(b) = narrowed {
             create.instance_descriptor.backends = b;
         }
-        let vulkan_left_out = without_vulkan.is_some();
+        let vulkan_left_out = narrowed.is_some_and(|b| !b.contains(wgpu::Backends::VULKAN));
         let wanted = applicable_adapter(wanted, plan.backend, ADAPTER_CHOICE);
         let select = wanted.is_some() || (plan.env.is_none() && (plan.backend == GpuBackend::Cpu || (plan.backend == GpuBackend::Auto && os == Os::Windows)));
         if select {

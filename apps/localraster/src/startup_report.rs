@@ -49,11 +49,24 @@ pub fn text(error: &str, renderer: &str, note: Option<&str>, version: &str, log:
     text
 }
 
+/// [`text`] for a start that ended before a renderer was chosen.
+pub fn early_text(error: &str, version: &str, log: Option<&Path>) -> String {
+    let log = log.map(|path| format!("\nLog file: {}", path.display())).unwrap_or_default();
+    format!("Local Raster could not start.\n\n{error}\n\nVersion: {version}{log}")
+}
+
 /// Show [`text`] in a native error dialog. Called after the event loop returned, so nothing is
 /// repainting and the launch was about to fail anyway.
 pub fn show(error: &str, renderer: &str, note: Option<&str>, log: Option<&Path>) {
-    let version = localraster_engine::build_info::long_version();
-    let body = text(error, renderer, note, &version, log);
+    show_body(text(error, renderer, note, &localraster_engine::build_info::long_version(), log));
+}
+
+/// Show [`early_text`] in a native error dialog.
+pub fn show_early(error: &str, log: Option<&Path>) {
+    show_body(early_text(error, &localraster_engine::build_info::long_version(), log));
+}
+
+fn show_body(body: String) {
     log::info!("showing the startup-failure dialog");
     let _ = rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
@@ -91,6 +104,13 @@ mod tests {
         assert!(!body.contains("Startup:"), "no fallback to explain: {body:?}");
         // A start whose log file could not be created says so by leaving the line out.
         assert!(!text("boom", "cpu", None, "0.15.1", None).contains("Log file:"));
+    }
+
+    #[test]
+    fn a_start_that_ends_before_the_renderer_names_its_error_and_the_log() {
+        let body = early_text("port 7878 is in use", "0.15.1", Some(Path::new("/logs/localraster.log")));
+        assert_eq!(body, "Local Raster could not start.\n\nport 7878 is in use\n\nVersion: 0.15.1\nLog file: /logs/localraster.log");
+        assert!(!early_text("boom", "0.15.1", None).contains("Log file:"));
     }
 
     /// A crash fallback is the confusing case: the app picks a renderer the user never chose, so

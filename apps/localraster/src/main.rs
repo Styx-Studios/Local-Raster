@@ -284,32 +284,41 @@ fn linux_display_session() -> linux_libs::DisplaySession {
     session
 }
 
+/// Ends a launch whose control server can't be set up: exit status 2, for whoever asked for it on the command line or in
+/// the environment. When it was turned on in Preferences (`asked` is false) nobody reads either, so a dialog says it.
+fn control_failed(error: &str, asked: bool, log: Option<&std::path::Path>) -> ! {
+    eprintln!("localraster: {error}");
+    if !asked {
+        log::error!("Local Raster could not start: {error}");
+        if startup_report::needs_dialog(false) {
+            startup_report::show_early(&format!("{error}\n\nThe control server is on in Preferences › Integrations › Control Port."), log);
+        }
+    }
+    std::process::exit(2)
+}
+
 /// The control server's port, token and workspace, when it is on (exits 2 on a bad configuration).
 fn control_setup(
     cli_port: Option<u16>,
     auth: localraster_automation::args::ControlArgs,
     automation: &localraster_automation::args::AutomationArgs,
+    log: Option<&std::path::Path>,
 ) -> Option<(std::net::TcpListener, String, localraster_automation::workspace::AuthorizedWorkspace)> {
     let (port, warning) = control_port_for(cli_port, &integrations(services::prefs_file().as_deref()));
     if let Some(warning) = &warning {
         eprint!("{warning}");
     }
     let port = port?;
+    let failed = |error: String| -> ! { control_failed(&error, cli_port.is_some(), log) };
     let listener = match std::net::TcpListener::bind(("127.0.0.1", port)) {
         Ok(listener) => listener,
-        Err(error) => {
-            eprintln!("localraster: control server failed to bind 127.0.0.1:{port}: {error}");
-            std::process::exit(2);
-        }
+        Err(error) => failed(format!("control server failed to bind 127.0.0.1:{port}: {error}")),
     };
     // The workspace first: a launch that fails on its roots must not leave a token file behind
     // (a generated one, or a `--control-token-file` created for it) that nothing serves.
     let workspace = match automation.workspace() {
         Ok(workspace) => workspace,
-        Err(error) => {
-            eprintln!("localraster: cannot configure automation workspace: {error}");
-            std::process::exit(2);
-        }
+        Err(error) => failed(format!("cannot configure automation workspace: {error}")),
     };
     let bound = listener.local_addr().map_or(port, |a| a.port());
     let token = match control_auth::control_auth(bound, auth, localraster_automation::security::generated_token_dir().as_deref()) {
@@ -317,10 +326,7 @@ fn control_setup(
             eprintln!("{notice}");
             token
         }
-        Err(e) => {
-            eprintln!("localraster: cannot configure control authentication: {e}");
-            std::process::exit(2);
-        }
+        Err(e) => failed(format!("cannot configure control authentication: {e}")),
     };
     Some((listener, token, workspace))
 }
@@ -335,6 +341,26 @@ fn write_start_marker(sentinel: &gpu_startup::SharedSentinel, plan: &gpu_startup
         let marker = gpu_startup::Marker { backend, version: localraster_engine::build_info::long_version().to_string(), ..Default::default() };
         if let Err(e) = s.write(marker) {
             log::warn!("GPU startup marker: {e}");
+        }
+    }
+}
+
+/// How long the relaunch in CPU compatibility mode is watched. One that fails later, or stops at its own dialog, no longer
+/// changes this process's exit status.
+const RELAUNCH_WATCH: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// The status of `child` when it ends with a failure within `limit`; `None` once it has run that long or ended well.
+fn early_failure(child: &mut std::process::Child, limit: std::time::Duration) -> Option<std::process::ExitStatus> {
+    let deadline = std::time::Instant::now() + limit;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return (!status.success()).then_some(status),
+            Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(50)),
+            Ok(None) => return None,
+            Err(error) => {
+                log::warn!("couldn't watch the relaunch: {error}");
+                return None;
+            }
         }
     }
 }
@@ -398,7 +424,7 @@ fn main() -> eframe::Result {
     let _ = (new_instance, &launch_options);
 
     // Bind and authenticate the authorized control listener before display/GPU initialization.
-    let control = control_setup(control_port, auth, &automation);
+    let control = control_setup(control_port, auth, &automation, logger.and_then(logging::AppLogger::path).as_deref());
 
     #[cfg(target_os = "linux")]
     let native_session = linux_libs::session_from_env(|name| std::env::var(name).ok());
@@ -737,7 +763,14 @@ fn main() -> eframe::Result {
                 .env("LOCALRASTER_GPU_STARTUP_FAILURE", &reason)
                 .spawn();
             match launched {
-                Ok(_) => return Ok(()),
+                Ok(mut child) => match early_failure(&mut child, RELAUNCH_WATCH) {
+                    None => return Ok(()),
+                    // It has told its own failure; this process still answers with one.
+                    Some(status) => {
+                        log::error!("CPU compatibility mode did not start either: {status}");
+                        return result;
+                    }
+                },
                 Err(error) => log::error!("could not start CPU compatibility mode: {error}"),
             }
         }
@@ -774,6 +807,23 @@ mod test_temp;
 
 #[cfg(test)]
 mod tests {
+    /// The relaunch's failure is this process's: a script that started it must not read success with nothing on the screen.
+    #[test]
+    fn a_relaunch_that_fails_early_is_a_failure() {
+        use std::time::Duration;
+        // This test program, asked for a test that is not there or for an option it does not know.
+        let run = |arg: &str| {
+            let _spawns = super::CHILD_SPAWNS.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+            command.args([arg, "no such test"]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+            command.spawn().unwrap()
+        };
+        let mut fails = run("--no-such-option");
+        assert!(super::early_failure(&mut fails, Duration::from_secs(60)).is_some());
+        let mut ends_well = run("--exact");
+        assert!(super::early_failure(&mut ends_well, Duration::from_secs(60)).is_none());
+    }
+
     #[test]
     fn window_and_panel_geometry_survive_a_restart() {
         let settings = std::path::Path::new("settings");

@@ -4248,6 +4248,7 @@ dependencies = [
  "base64 0.23.1",
  "cap-std",
  "clap",
+ "craft-mcp",
  "getrandom 0.3.4",
  "localraster-codecs",
  "localraster-compose",

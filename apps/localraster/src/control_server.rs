@@ -62,9 +62,9 @@ fn serve_with_auth_deadline(stream: TcpStream, token: &str, tx: Sender<ControlRe
     if configure_stream(&stream).is_err() {
         return;
     }
-    let Ok(read) = stream.try_clone() else { return };
-    let mut reader = BufReader::new(AuthDeadlineStream::new(read, auth_deadline));
-    let mut out = stream;
+    let stream = Arc::new(stream);
+    let mut reader = BufReader::new(AuthDeadlineStream::new(stream.clone(), auth_deadline));
+    let mut out = &*stream;
     let mut line = String::new();
     let mut authenticated = false;
     loop {

@@ -317,15 +317,18 @@ pub fn configure_stream(stream: &std::net::TcpStream) -> std::io::Result<()> {
 /// The read half of a control connection. Until [`Self::authenticated`] is called, reads fail
 /// with `TimedOut` once the authentication deadline has passed, whatever arrived in the meantime;
 /// the caller then drops the connection and its [`ConnectionPermit`].
+///
+/// It shares the connection's one socket with the caller, who writes to it: a `try_clone` would be
+/// a second handle, which on Windows the programs started meanwhile inherit.
 pub struct AuthDeadlineStream {
-    stream: std::net::TcpStream,
+    stream: Arc<std::net::TcpStream>,
     /// `None` once authenticated.
     deadline: Option<Instant>,
 }
 
 impl AuthDeadlineStream {
     /// `stream` must authenticate within `limit` from now (normally [`AUTH_DEADLINE`]).
-    pub fn new(stream: std::net::TcpStream, limit: Duration) -> Self {
+    pub fn new(stream: Arc<std::net::TcpStream>, limit: Duration) -> Self {
         // A limit too large to represent expires at once rather than never.
         let now = Instant::now();
         Self { stream, deadline: Some(now.checked_add(limit).unwrap_or(now)) }
@@ -348,7 +351,7 @@ impl Read for AuthDeadlineStream {
             // Wait no longer than what is left, so a silent client is dropped at the deadline too.
             self.stream.set_read_timeout(Some(left.min(IO_TIMEOUT)))?;
         }
-        self.stream.read(buf)
+        (&*self.stream).read(buf)
     }
 }
 
@@ -491,7 +494,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(20));
             }
         });
-        let mut reader = std::io::BufReader::new(AuthDeadlineStream::new(server, Duration::from_millis(300)));
+        let mut reader = std::io::BufReader::new(AuthDeadlineStream::new(Arc::new(server), Duration::from_millis(300)));
         let mut line = String::new();
         let started = Instant::now();
         let err = read_bounded_line(&mut reader, &mut line).unwrap_err();
@@ -507,7 +510,7 @@ mod tests {
     #[test]
     fn a_silent_connection_is_dropped_at_the_authentication_deadline() {
         let (server, _client) = tcp_pair();
-        let mut reader = std::io::BufReader::new(AuthDeadlineStream::new(server, Duration::from_millis(200)));
+        let mut reader = std::io::BufReader::new(AuthDeadlineStream::new(Arc::new(server), Duration::from_millis(200)));
         let mut line = String::new();
         let started = Instant::now();
         assert!(read_bounded_line(&mut reader, &mut line).is_err());
@@ -521,7 +524,7 @@ mod tests {
         // second line once the connection has authenticated and the deadline has passed.
         client.write_all(b"one\n").unwrap();
         let limit = Duration::from_secs(1);
-        let mut reader = std::io::BufReader::new(AuthDeadlineStream::new(server, limit));
+        let mut reader = std::io::BufReader::new(AuthDeadlineStream::new(Arc::new(server), limit));
         let deadline = Instant::now() + limit;
         let (tx, rx) = std::sync::mpsc::channel();
         let sender = std::thread::spawn(move || {
