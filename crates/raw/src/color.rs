@@ -68,7 +68,7 @@ pub fn xy_to_xyz(xy: [f64; 2]) -> [f64; 3] {
 
 pub fn xyz_to_xy(v: [f64; 3]) -> Option<[f64; 2]> {
     let s = v[0] + v[1] + v[2];
-    (s.is_finite() && s > 1e-9).then(|| [v[0] / s, v[1] / s])
+    (s.is_finite() && s > 1e-9).then_some([v[0] / s, v[1] / s])
 }
 
 /// Correlated colour temperature from chromaticity (McCamy 1992, "Correlated

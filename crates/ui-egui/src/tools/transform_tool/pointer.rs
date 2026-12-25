@@ -256,12 +256,12 @@ pub(super) fn rotate_dir(t: &TransformSession, pv: Option<&TransformPreview>, p:
     let unit = |to: [f64; 2]| {
         let d = [to[0] - t.quad[i][0], to[1] - t.quad[i][1]];
         let l = d[0].hypot(d[1]);
-        (l.is_finite() && l > 1e-9).then(|| [d[0] / l, d[1] / l])
+        (l.is_finite() && l > 1e-9).then_some([d[0] / l, d[1] / l])
     };
     let (a, b) = (unit(t.quad[(i + 1) % 4])?, unit(t.quad[(i + 3) % 4])?);
     let s = [a[0] + b[0], a[1] + b[1]];
     let l = s[0].hypot(s[1]);
-    (l.is_finite() && l > 1e-9).then(|| [s[0] / l, s[1] / l])
+    (l.is_finite() && l > 1e-9).then_some([s[0] / l, s[1] / l])
 }
 
 /// The handle a drag in progress holds, else the one under document point `p`.

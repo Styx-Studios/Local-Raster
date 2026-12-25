@@ -159,7 +159,7 @@ impl Camera {
                 }
                 Some([self.c[0] + self.f * th * d[0] / s, self.c[1] + self.f * th * d[1] / s])
             }
-            _ => (d[2] > 1e-6).then(|| [self.c[0] + self.f * d[0] / d[2], self.c[1] + self.f * d[1] / d[2]]),
+            _ => (d[2] > 1e-6).then_some([self.c[0] + self.f * d[0] / d[2], self.c[1] + self.f * d[1] / d[2]]),
         }
     }
 

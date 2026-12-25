@@ -185,7 +185,7 @@ pub enum PlaneCheck {
 
 impl Lifted {
     pub fn project(&self, x: V3) -> Option<[f64; 2]> {
-        (x[2] > 1e-9).then(|| [self.center[0] + self.focal * x[0] / x[2], self.center[1] + self.focal * x[1] / x[2]])
+        (x[2] > 1e-9).then_some([self.center[0] + self.focal * x[0] / x[2], self.center[1] + self.focal * x[1] / x[2]])
     }
     /// Metric side lengths (u along top edge, v along left edge).
     pub fn lengths(&self) -> (f64, f64) {
