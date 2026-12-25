@@ -226,6 +226,19 @@ mod tests {
         assert!(usage_error(&["--control", "--safe-gpu"]).contains("a value is required for '--control <PORT>'"));
     }
 
+    /// A token stuck to its flag by anything but `=` makes one unknown option: it is named without the token, in the
+    /// message and in the advice after it.
+    #[test]
+    fn an_unknown_option_is_told_by_its_name_alone() {
+        let token = "0123456789abcdef".repeat(4);
+        for (glue, named) in [(":", "--control-token"), (" ", "--control-token"), ("", "--control-token")] {
+            let err = usage_error(&["--control", "1", &format!("--control-token{glue}{token}")]);
+            assert!(err.contains(&format!("unexpected argument '{named}'")), "{err}");
+            assert!(!err.contains(&token), "{err}");
+        }
+        assert!(usage_error(&["--safegpu"]).contains("unexpected argument '--safegpu'"));
+    }
+
     #[test]
     fn flags_without_a_value_are_usage_errors() {
         // #6429: a missing value fails the launch, rather than falling back to a generated token

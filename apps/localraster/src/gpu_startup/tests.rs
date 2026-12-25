@@ -266,21 +266,26 @@ fn qualcomm_on_windows_defaults_to_dx12() {
 
 /// #4: an instance with Vulkan loads the Intel Vulkan driver, which crashed at startup, before
 /// the selector picks Intel's DX12 adapter. With an Intel adapter in the DX12 list, `auto` on
-/// Windows creates the instance without Vulkan.
+/// Windows creates the instance without Vulkan. OpenGL is left out whenever DX12 lists an adapter,
+/// WARP included: the selector never prefers it to one, and an instance with it loads the system's
+/// OpenGL driver, which can end the process.
 #[test]
-fn auto_on_windows_with_an_intel_adapter_leaves_vulkan_out_of_the_instance() {
+fn auto_on_windows_leaves_out_the_drivers_it_would_not_pick() {
     use wgpu::{Backend as B, DeviceType as T};
     const NVIDIA: u32 = 0x10de;
     const AMD: u32 = 0x1002;
     const WARP: u32 = 0x1414;
     let auto = plan(Auto, None, None, false, Os::Windows);
-    let dx12_gl = Some(wgpu::Backends::DX12 | wgpu::Backends::GL);
-    assert_eq!(windows_auto_backends(&auto, Os::Windows, || vec![INTEL, WARP]), dx12_gl);
+    let dx12 = Some(wgpu::Backends::DX12);
+    assert_eq!(windows_auto_backends(&auto, Os::Windows, || vec![INTEL, WARP]), dx12);
     // Intel iGPU + discrete GPU: the discrete GPU is then used on DX12.
-    assert_eq!(windows_auto_backends(&auto, Os::Windows, || vec![NVIDIA, INTEL, WARP]), dx12_gl);
-    // No Intel adapter: egui's default backends, Vulkan included.
-    assert_eq!(windows_auto_backends(&auto, Os::Windows, || vec![NVIDIA, WARP]), None);
-    assert_eq!(windows_auto_backends(&auto, Os::Windows, || vec![AMD]), None);
+    assert_eq!(windows_auto_backends(&auto, Os::Windows, || vec![NVIDIA, INTEL, WARP]), dx12);
+    // No Intel adapter: Vulkan stays, OpenGL does not.
+    for listed in [vec![NVIDIA, WARP], vec![AMD], vec![WARP]] {
+        let chosen = windows_auto_backends(&auto, Os::Windows, || listed.clone()).unwrap();
+        assert!(chosen.contains(wgpu::Backends::VULKAN | wgpu::Backends::DX12) && !chosen.contains(wgpu::Backends::GL), "{listed:?}: {chosen:?}");
+    }
+    // Nothing on DX12: egui's default backends, OpenGL included, are what is left to try.
     assert_eq!(windows_auto_backends(&auto, Os::Windows, Vec::new), None);
     // `WGPU_BACKEND`, `--safe-gpu`, a chosen backend, a crash fallback and other platforms
     // don't list the DX12 adapters at all.

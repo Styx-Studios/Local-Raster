@@ -524,6 +524,29 @@ mod tests {
         assert!(msg.contains("could not start"), "{msg}");
     }
 
+    /// A recovery entry that could not be deleted is still known: asking again deletes it.
+    #[test]
+    fn a_refused_deletion_can_be_asked_for_again() {
+        let dir = std::env::temp_dir().join(format!("pcraft-discard-{}", std::process::id()));
+        let mut store = RecoveryStore::new(&dir);
+        let size = localraster_doc::Size { width: 4, height: 4 };
+        let doc = Arc::new(Document::new("Kept", size, localraster_color::ColorMode::Rgb, localraster_color::SampleType::U8));
+        store.autosave(&doc, 1, None);
+        assert!(store.flush().iter().all(|(_, _, written)| written.is_ok()));
+        let sidecar = list_recovery(&dir).pop().map(|e| dir.join(format!("{}.json", e.info.key))).expect("an entry");
+        // A folder in the place of the file is refused on every system.
+        std::fs::remove_file(&sidecar).unwrap();
+        std::fs::create_dir(&sidecar).unwrap();
+        let refused = store.discard(doc.id.0);
+        std::fs::remove_dir(&sidecar).unwrap();
+        std::fs::write(&sidecar, "{}").unwrap();
+        let again = store.discard(doc.id.0);
+        let left = sidecar.exists();
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(refused.is_err() && again.is_ok());
+        assert!(!left, "the entry was forgotten with its deletion refused");
+    }
+
     #[test]
     fn sweep_removes_orphaned_bundles_and_foreign_temp_files_only() {
         let dir = std::env::temp_dir().join(format!(

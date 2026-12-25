@@ -136,6 +136,16 @@ mod tests {
     use super::*;
     use std::io::BufRead;
 
+    /// `TcpStream::try_clone` makes a handle that, on Windows, every program the app starts inherits: the connection of an
+    /// agent would stay open in another program after Local Raster closed it. Reads and writes share one socket.
+    #[test]
+    fn a_connection_has_one_socket() {
+        for code in [include_str!("control_server.rs"), include_str!("../../../crates/automation/src/rpc.rs")] {
+            let code = code.split("#[cfg(test)]").next().unwrap_or_default();
+            assert!(code.contains("AuthDeadlineStream::new") && !code.contains(".try_clone("));
+        }
+    }
+
     /// #6427: with port 0 the log names the port the OS bound, which a client can connect to.
     #[test]
     fn port_zero_logs_the_bound_port() {
