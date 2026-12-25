@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -51,12 +51,18 @@ struct Job {
 type SaveOutcome = (u64, std::result::Result<(), String>);
 type CompletedWrites = Arc<Mutex<Vec<SaveOutcome>>>;
 
+/// The snapshot to write next. A newer one takes its place, so a disk that does not answer holds
+/// one snapshot being written and one waiting, however many are asked for.
+type Waiting = Arc<Mutex<Option<Job>>>;
+
 /// Background autosaver for one document. Requests are coalesced: if saves
 /// arrive faster than they complete, only the newest snapshot is written.
 pub struct Autosaver {
     dir: PathBuf,
     key: String,
-    tx: Option<Sender<Job>>,
+    waiting: Waiting,
+    /// Tells the worker to look at `waiting`.
+    tx: Option<Sender<()>>,
     handle: Option<JoinHandle<()>>,
     last: Arc<Mutex<Option<Result<SaveStats>>>>,
     /// Per-request write outcomes, delivered to the desktop without blocking its frame.
@@ -85,14 +91,16 @@ impl Autosaver {
 
     /// `write` runs on the worker thread, once for each snapshot written.
     fn with_writer(dir: PathBuf, key: String, write: impl FnMut(&Job) -> Result<SaveStats> + Send + 'static) -> Self {
-        let (tx, rx) = mpsc::channel::<Job>();
+        let (tx, rx) = mpsc::channel::<()>();
+        let waiting = Waiting::default();
         let last = Arc::new(Mutex::new(None));
         let completed = Arc::new(Mutex::new(Vec::new()));
         let last2 = last.clone();
         let completed2 = completed.clone();
+        let waiting2 = waiting.clone();
         // A thread that never started must not look like a working autosave: record the
         // failure where `last_result`/`flush` report it, so recovery health checks see it.
-        let spawned = std::thread::Builder::new().name(format!("autosave-{key}")).spawn(move || worker(rx, write, last2, completed2));
+        let spawned = std::thread::Builder::new().name(format!("autosave-{key}")).spawn(move || worker(rx, waiting2, write, last2, completed2));
         let handle = match spawned {
             Ok(h) => Some(h),
             Err(e) => {
@@ -100,7 +108,7 @@ impl Autosaver {
                 None
             }
         };
-        Autosaver { dir, key, tx: Some(tx), handle, last, completed }
+        Autosaver { dir, key, waiting, tx: Some(tx), handle, last, completed }
     }
 
     pub fn bundle_path(&self) -> PathBuf {
@@ -123,11 +131,10 @@ impl Autosaver {
             saved_at: SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
             revision,
         };
-        self.tx
-            .as_ref()
-            .ok_or_else(|| "autosave worker is stopped".to_string())?
-            .send(Job { snapshot, info, opts })
-            .map_err(|_| self.last_result().and_then(std::result::Result::err).unwrap_or_else(|| "autosave worker is unavailable".to_string()))
+        let tx = self.tx.as_ref().ok_or_else(|| "autosave worker is stopped".to_string())?;
+        let older = self.waiting.lock().unwrap_or_else(PoisonError::into_inner).replace(Job { snapshot, info, opts });
+        drop(older);
+        tx.send(()).map_err(|_| self.last_result().and_then(std::result::Result::err).unwrap_or_else(|| "autosave worker is unavailable".to_string()))
     }
 
     /// Drain completed write results without waiting for the worker.
@@ -167,12 +174,17 @@ impl Drop for Autosaver {
     }
 }
 
-fn worker(rx: Receiver<Job>, mut write: impl FnMut(&Job) -> Result<SaveStats>, last: Arc<Mutex<Option<Result<SaveStats>>>>, completed: CompletedWrites) {
-    while let Ok(mut job) = rx.recv() {
-        // Coalesce: skip to the newest queued snapshot.
-        while let Ok(newer) = rx.try_recv() {
-            job = newer;
-        }
+fn worker(
+    rx: Receiver<()>,
+    waiting: Waiting,
+    mut write: impl FnMut(&Job) -> Result<SaveStats>,
+    last: Arc<Mutex<Option<Result<SaveStats>>>>,
+    completed: CompletedWrites,
+) {
+    while rx.recv().is_ok() {
+        let job = waiting.lock().unwrap_or_else(PoisonError::into_inner).take();
+        // A newer request replaced this one, and was written already.
+        let Some(job) = job else { continue };
         let r = write(&job);
         if let Ok(mut results) = completed.lock() {
             results.push((job.info.revision, r.as_ref().map(|_| ()).map_err(ToString::to_string)));
