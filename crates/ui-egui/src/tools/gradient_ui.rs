@@ -195,7 +195,7 @@ impl Widget {
 
     fn mid_location(&self, i: usize) -> Option<f32> {
         let (a, b) = (self.stops.get(i)?.0, self.stops.get(i + 1)?.0);
-        (b - a > 1e-4).then(|| a + (b - a) * self.mids.get(i).copied().unwrap_or(0.5))
+        (b - a > 1e-4).then_some(a + (b - a) * self.mids.get(i).copied().unwrap_or(0.5))
     }
 
     /// What `p` (document pixels) grabs, with `tol` the grab distance in document pixels.

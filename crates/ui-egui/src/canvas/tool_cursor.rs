@@ -224,7 +224,7 @@ pub(crate) fn corner_resize(quad: &[[f64; 2]; 4], i: usize, xf: &ViewXform) -> C
         let to = quad[k % 4];
         let v = xf.map_vec(vec2((at[0] - to[0]) as f32, (at[1] - to[1]) as f32));
         let l = v.length();
-        (l.is_finite() && l > 1e-6).then(|| v / l)
+        (l.is_finite() && l > 1e-6).then_some(v / l)
     };
     let bisector = edge(i + 1).zip(edge(i + 3)).map(|(a, b)| a + b).filter(|s| s.length() > 1e-3);
     match bisector {

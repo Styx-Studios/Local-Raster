@@ -127,19 +127,19 @@ pub fn checked(app: &LocalRasterApp, id: &str) -> Option<bool> {
         return snap_slot(&mut s, k).map(|b| *b);
     }
     if let Some(k) = id.strip_prefix("view.screenMode.") {
-        return SCREEN_MODES.contains(&k).then(|| o.screen_mode == k);
+        return SCREEN_MODES.contains(&k).then_some(o.screen_mode == k);
     }
     if let Some(k) = id.strip_prefix("view.pixelAspectRatio.") {
-        return PIXEL_ASPECTS.contains(&k).then(|| o.pixel_aspect == k);
+        return PIXEL_ASPECTS.contains(&k).then_some(o.pixel_aspect == k);
     }
     if let Some(k) = id.strip_prefix("type.fontPreviewSize.") {
-        return FONT_PREVIEW.contains(&k).then(|| o.font_preview_size == k);
+        return FONT_PREVIEW.contains(&k).then_some(o.font_preview_size == k);
     }
     if let Some(k) = id.strip_prefix("type.languageOptions.") {
         return if k == "middleEasternAndSouthAsianComposer" {
             Some(o.middle_eastern_composer)
         } else {
-            LANGUAGE.contains(&k).then(|| o.language_features == k)
+            LANGUAGE.contains(&k).then_some(o.language_features == k)
         };
     }
     if let Some(k) = id.strip_prefix("window.arrange.")
