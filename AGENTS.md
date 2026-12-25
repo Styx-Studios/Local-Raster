@@ -80,37 +80,49 @@ before the app has tried its own CPU mode; and with the app's adapter selector i
 suite's OpenGL probe can only be asked by `Launch`, so it is not used and `main` has no `answer_opengl_probe()`.
 
 What stands in its place: `auto` leaves OpenGL out of the instance whenever DirectX 12 lists an adapter, the software one
-(WARP) included. Nothing draws differently for it: `rank` puts OpenGL on Windows after every other adapter, WARP too, because
-it drew a black window (#5191, #1788). An OpenGL driver is still loaded when DirectX 12 lists nothing, when `gl` is chosen in Preferences and
-when `WGPU_BACKEND` asks for it; a driver that ends the process there leaves the marker, and the next start uses a safer
-backend. A renderer that fails without ending the process starts the app again with `--safe-gpu`: a failure of that one
-within 15 seconds is this one's exit status, a later one is not. By then the first process has let go of the single instance,
-the control port and the GPU marker; it shows nothing while it waits.
+(WARP) included. Nothing draws differently for it: `rank` puts OpenGL on Windows after every other adapter, WARP too,
+because it drew a black window (#5191, #1788). An OpenGL driver is still loaded when DirectX 12 lists nothing, when `gl`
+is chosen in Preferences and when `WGPU_BACKEND` asks for it; a driver that ends the process there leaves the marker, and
+the next start uses a safer backend. A renderer that fails without ending the process starts the app again with
+`--safe-gpu` (`run` in `main.rs`): a failure of that one within 15 seconds is this one's exit status, a later one is not.
+By then the first process has let go of the single instance, the control port and the GPU marker, but not of the log's
+lock: the new one writes `localraster-<pid>.log` for its whole session. The first one shows nothing while it waits. A
+start that fails says why itself and ends with 1 or 2; any other code within the 15 seconds is a crash, and the first
+process shows the dialog for it (not in a launch with `--control` or `LOCALRASTER_CONTROL_PORT`, nor from a terminal).
 
 ## Closing (`crates/ui-egui/src/closing.rs`)
 - **An update** closes the app through the normal path, which asks about documents only, so it starts (and restarts the
   app) only without open work. `holds_open_work` is the one list: unsaved documents; a pressed pointer; a focused text
-  field; New Document, command and Layer Style dialogs, the Layers panel's, analysis, workspace and spelling dialogs; Camera Raw, Adaptive
-  Wide Angle, the Filter Gallery and the full-window tools; a transform, crop, perspective crop, pen path, type edit and
-  polygonal or magnetic lasso in progress; files waiting to be placed; questions and file dialogs; background jobs, until
-  they say nothing new for 10 minutes. A new item must end by itself or be on the screen. About and error boxes hold nothing.
+  field; New Document, command and Layer Style dialogs, the Layers panel's, analysis, workspace and spelling dialogs;
+  Camera Raw, Adaptive Wide Angle, the Filter Gallery and the full-window tools; a transform (the symmetry's too), crop,
+  perspective crop, pen path, type edit and polygonal or magnetic lasso in progress; Remove strokes that wait for Enter;
+  files waiting to be placed; questions and file dialogs; background jobs, until they say nothing new for 10 minutes. A
+  new item must end by itself or be on the screen. About and error boxes hold nothing.
 - `Updater::dismiss_offer` runs where the question about unsaved changes is put up (`discard_ui::ask`): the offer is
   drawn over everything.
 - **The end of the Windows session** asks nothing. `on_session_end` queues a recovery copy of each changed document, writes the
   preferences if they changed, and waits for the copies until 1.5 seconds after the phase began (two phases; the system gives
-  about 5 seconds for everything). A refused copy is tried once more in the next phase. With Autosave off no copy is written.
+  about 5 seconds for everything). The preferences are written, and refused deletions tried again, on the interface's thread:
+  that time comes out of the 1.5 seconds but has no limit of its own. A refused copy is tried once more in the next phase.
+  With Autosave off no copy is written, unlike when the graphics device is lost (`gpu_status::save_for_recovery`, upstream's).
+- **Recovery copies** of a document wait one at a time: a newer one takes the place of the one waiting, so a disk that does not
+  answer holds two snapshots at most. One that can't be deleted after its document was saved or closed is tried again every 30
+  seconds, in each phase of the end of the session and when the app ends.
 - **Still lost:** at the end of the session, every unsaved change when Autosave is off, whatever is not in the document
-  yet (an open dialog, a transform, a crop, a path or a lasso in progress) and a copy that Windows does not give time to
-  finish (the document's previous copy stays). With an update, the undo history, an action still being recorded, and the
-  link to an SVG open in an external editor.
+  yet (an open dialog, a transform, a crop, a path, a lasso or waiting Remove strokes) and a copy that Windows does not
+  give time to finish (the document's previous copy stays). With an update, the undo history, an action still being
+  recorded, and the link to an SVG open in an external editor. The other way round, a saved document comes back as unsaved
+  work when its copy was still being written as the session ended, or could not be deleted by then.
 
 ## Tests and the system
-No test touches the system of whoever runs it. The clipboard, the printers, the file dialogs, the updater's folders and the
-settings and recovery folders are off in `Services::default()`, and only `main` turns the real ones on
+No test touches the system of whoever runs it. The clipboard, the printers, the file dialogs, the updater's folders and
+the settings and recovery folders are off in `Services::default()`, and only `main` turns the real ones on
 (`services::Folders`, `Services::updater`, `Services::system_printers`). `crates/ui-egui/src/system_tests.rs` reads the
-sources and names the files that may reach each of them; its header says what it cannot see. Files go in
-`test_temp::temp_dir()`, one folder per test, removed also when the test fails. The process tests start the program through
-`localraster()` in `apps/localraster/tests/it/main.rs`, with folders of its own and a deadline.
+sources and names the files that may reach each of them; its header says what it cannot see. In `crates/ui-egui` and
+`apps/localraster`, files go in `test_temp::temp_dir()`, one folder per test, removed also when the test fails; the tests
+of the other crates (`automation`, `format`, `engine`) still use the system's temporary folder, and some leave folders in
+it. The process tests start the program through `localraster()` in `apps/localraster/tests/it/main.rs`, with folders of
+its own and a deadline.
 
 ## Agent-native (MCP)
 The most complete axis in the suite: `crates/automation` (headless MCP + bridge with the control

@@ -48,7 +48,8 @@ Move · Artboard · Rectangular Marquee · Elliptical Marquee · Single Row Marq
 
 Windows 10 version 1709 or later, 64-bit: `.msi` installer or portable `.zip`. Without a graphics card
 that DirectX 12 can use, Windows' own software renderer draws the window. If the graphics fail as the window opens,
-the app starts itself again in CPU mode (`--safe-gpu` asks for it), and says so if that fails too. Linux (x86_64): `.AppImage`, `.deb`,
+the app starts itself again in CPU mode (`--safe-gpu` asks for it); if that start fails within 15 seconds, a
+message says so. Linux (x86_64): `.AppImage`, `.deb`,
 `.rpm`, Arch `.pkg.tar.zst` or `.tar.gz`, and the command-line tool on its own. All in
 [Releases](https://github.com/Styx-Studios/Local-Raster/releases/latest). macOS and FreeBSD are not
 published.
