@@ -1,6 +1,7 @@
 //! App-owned print-mark composition in points from the sheet's top-left.
 use super::{MARK_GAP, MARK_LEN, Marks, corner_crop_segments};
-use craft_print::rgb::{Primitive, Shape};
+use craft_print::rgb::Primitive;
+use craft_print::rgb::Shape;
 
 pub(super) fn primitives(marks: Marks, (x, y, w, h): (f64, f64, f64, f64)) -> Vec<Primitive> {
     let mut out = Vec::with_capacity(24);

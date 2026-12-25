@@ -81,6 +81,7 @@ const REACHES: [(&str, &[&str]); 51] = [
             "crates/automation/src/security.rs",
             "crates/automation/tests/it/bridge.rs",
             "crates/automation/tests/it/mcp.rs",
+            PRINT_TESTS,
             "crates/ipp/src/tests.rs",
         ],
     ),
