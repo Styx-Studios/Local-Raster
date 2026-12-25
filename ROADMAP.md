@@ -39,6 +39,10 @@ Beta needs ~75% ready and no blocking PSD gap.
 10. **RTL interface:** panels, dialogs, tabs and canvas stay LTR for now; only the window chrome
     mirrors (crates/ui-egui/src/text/direction.rs).
 
+11. **The suite's graphics start:** `craft_platform::graphics::Launch` can replace `gpu_startup.rs` once it accepts the
+    app's own backends, lets the app ask the OpenGL probe and returns a failure before telling it (`AGENTS.md`, "Starting on
+    Windows").
+
 ## Languages
 
 Interface: 25 catalogs in `crates/ui-egui/src/i18n/` (pt-br, zh-hans/zh-hant, es, fr, de, it, ja,

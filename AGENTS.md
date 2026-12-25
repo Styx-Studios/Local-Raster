@@ -72,6 +72,43 @@ everywhere; the old name only survives where removing it would break an existing
   `colorHandling` (the engine also accepts `localrasterManages`), the egui `Id::unique("localpaint-…")` keys
   (the panel/docking state persisted in `ui.ron` is indexed by them) and the MCP URI `localpaint://` (accepted as an alias).
 
+## Starting on Windows (`apps/localraster/src/gpu_startup.rs`)
+The app keeps its own graphics start, a declared exception to the suite's `craft_platform::graphics::Launch`: `Launch`
+replaces the backends the app chose, so the preference, the crash marker (`gpu-starting.json`) and `--safe-gpu` would
+decide nothing; it never uses Vulkan, the default here without an Intel adapter; it tells the person that nothing opens
+before the app has tried its own CPU mode; and with the app's adapter selector its second start is OpenGL alone. The
+suite's OpenGL probe can only be asked by `Launch`, so it is not used and `main` has no `answer_opengl_probe()`.
+
+What stands in its place: `auto` leaves OpenGL out of the instance whenever DirectX 12 lists an adapter, the software one
+(WARP) included. An OpenGL driver is still loaded when DirectX 12 lists nothing, when `gl` is chosen in Preferences and
+when `WGPU_BACKEND` asks for it; a driver that ends the process there leaves the marker, and the next start uses a safer
+backend. A renderer that fails without ending the process starts the app again with `--safe-gpu`: a failure of that one
+within 15 seconds is this one's exit status, a later one is not.
+
+## Closing (`crates/ui-egui/src/closing.rs`)
+- **An update** closes the app through the normal path, which asks about documents only, so it starts (and restarts the
+  app) only without open work. `holds_open_work` is the one list: unsaved documents; a pressed pointer; a focused text
+  field; New Document, command and Layer Style dialogs, the Layers panel's, analysis, workspace and spelling dialogs; Camera Raw, Adaptive
+  Wide Angle, the Filter Gallery and the full-window tools; a transform, crop, perspective crop, pen path, type edit and
+  polygonal or magnetic lasso in progress; files waiting to be placed; questions and file dialogs; background jobs, until
+  they say nothing new for 10 minutes. A new item must end by itself or be on the screen. About and error boxes hold nothing.
+- `Updater::dismiss_offer` runs where the question about unsaved changes is put up (`discard_ui::ask`): the offer is
+  drawn over everything.
+- **The end of the Windows session** asks nothing. `on_session_end` queues a recovery copy of each changed document, also with
+  autosave off, writes the preferences, and waits at most 2 seconds per phase for the copies. A refused copy is tried once
+  more in the next phase.
+- **Still lost:** at the end of the session, whatever is not in the document yet (an open dialog, a transform, a crop, a path or a
+  lasso in progress) and a copy that Windows does not give time to finish (the document's previous copy stays). With an
+  update, the undo history, an action still being recorded, and the link to an SVG open in an external editor.
+
+## Tests and the system
+No test touches the system of whoever runs it. The clipboard, the printers, the file dialogs, the updater's folders and the
+settings and recovery folders are off in `Services::default()`, and only `main` turns the real ones on
+(`services::Folders`, `Services::updater`, `Services::system_printers`). `crates/ui-egui/src/system_tests.rs` reads the
+sources and names the files that may reach each of them; its header says what it cannot see. Files go in
+`test_temp::temp_dir()`, one folder per test, removed also when the test fails. The process tests start the program through
+`localraster()` in `apps/localraster/tests/it/main.rs`, with folders of its own and a deadline.
+
 ## Agent-native (MCP)
 The most complete axis in the suite: `crates/automation` (headless MCP + bridge with the control
 channel token, capabilities workspace), `localraster-cli mcp` (the roots `--automation-read-root` /

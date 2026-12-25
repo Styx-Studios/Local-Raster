@@ -24,6 +24,13 @@ Bugfix e feature vão **direto na fonte única** — repo `Styx-Studios/local-li
 
 `craft-platform` and `craft-i18n` (`libs/craft-libs/crates/platform`, `crates/i18n`) are ours too since 2026-12-04 and are **out of scope** for the same reason: their source is `Styx-Studios/local-libs`, they change only there and are replicated with `sync.ps1 -Crate <crate> -Mode push`; `scripts/check-mirror.sh` fails on an edited copy.
 
+## Closing, updates and tests (ours)
+
+`crates/ui-egui/src/closing.rs` (what holds an update back, the end of the Windows session), `system_tests.rs` and `test_temp.rs` are
+ours, and so are the seams they need: `Services::{updater, system_printers}`, `services::Folders`, the `Result` of
+`DiscardAutosaveFn`, `render_and_spool(.., stand_ins)`, one shared socket in `AuthDeadlineStream` and `windows_auto_backends` without
+OpenGL. An upstream change to those functions is adapted, not taken as is.
+
 ## winprint vendored
 
 `libs/winprint.rs` is `storytold/winprint.rs` at `f084d35`, byte for byte (the upstream's formatting), the same tree
