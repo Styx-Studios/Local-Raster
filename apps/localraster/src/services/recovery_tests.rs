@@ -60,7 +60,7 @@ fn deferred_recovery_preserves_pixels_and_metadata_until_the_adopted_entry_is_di
     services.adopt_autosave.as_mut().unwrap()(restored.id.0, &pending.key);
     assert_eq!(list_recovery(&dir), vec![entry.clone()], "loading and adopting retain the recovery files");
 
-    services.discard_autosave.as_mut().unwrap()(restored.id.0);
+    services.discard_autosave.as_mut().unwrap()(restored.id.0).unwrap();
     assert!(list_recovery(&dir).is_empty());
     assert!(!entry.bundle.exists());
     assert!(!dir.join(format!("{}.json", pending.key)).exists());

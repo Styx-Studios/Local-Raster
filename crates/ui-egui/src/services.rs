@@ -316,7 +316,7 @@ pub type AutosaveFn = Box<dyn FnMut(&std::sync::Arc<Document>, u64, Option<&str>
 pub type AutosaveResultsFn = Box<dyn FnMut() -> Vec<(u64, u64, Result<(), String>)>>;
 
 /// Drop the recovery data of a document (by `DocId` value) once it is saved or closed.
-pub type DiscardAutosaveFn = Box<dyn FnMut(u64)>;
+pub type DiscardAutosaveFn = Box<dyn FnMut(u64) -> Result<(), String>>;
 
 /// List recoverable documents without decoding them. Their data stays until the documents are
 /// saved or closed; the shell runs each entry's loader on a background worker.

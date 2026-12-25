@@ -138,7 +138,7 @@ const REACHES: [(&str, &[&str]); 51] = [
 ];
 
 /// The programs that any file, test or not, may start (or other things called `Command`).
-const STARTS: [&str; 31] = [
+const STARTS: [&str; 32] = [
     "apps/localraster-cli/tests/it/cli.rs",
     "apps/localraster-cli/tests/it/mold.rs",
     "apps/localraster-cli/tests/it/orientation.rs",
@@ -169,6 +169,8 @@ const STARTS: [&str; 31] = [
     "crates/ui-egui/examples/layout_bench.rs",
     "crates/ui-egui/src/canvas/gpu_canvas/budget.rs",
     "crates/ui-egui/src/canvas/gpu_canvas/tests.rs",
+    // The updater's own test runs itself again.
+    "crates/ui-egui/src/closing_tests.rs",
     "crates/ui-egui/src/dialogs/palette.rs",
 ];
 

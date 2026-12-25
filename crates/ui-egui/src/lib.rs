@@ -728,6 +728,8 @@ impl SyntheticTarget {
     }
 }
 
+mod closing;
+
 #[cfg(test)]
 mod test_temp;
 

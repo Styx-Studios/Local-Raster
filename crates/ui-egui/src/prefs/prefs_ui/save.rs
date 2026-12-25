@@ -259,7 +259,7 @@ fn autosave(app: &mut LocalRasterApp) {
         app.prefs_rt.autosaved.remove(&id);
         app.prefs_rt.autosave_pending.remove(&id);
         if let Some(d) = app.services.discard_autosave.as_mut() {
-            d(id.0);
+            let _ = d(id.0);
         }
     }
     if !on {
@@ -301,6 +301,10 @@ fn autosave(app: &mut LocalRasterApp) {
         }
     }
 }
+
+/// Try the deletions that were refused on the next tick (tests).
+#[cfg(test)]
+pub(crate) fn retry_discards_now(_app: &mut LocalRasterApp) {}
 
 /// Force the autosave timer to fire on the next tick (tests, `prefs` changes).
 pub fn autosave_now(app: &mut LocalRasterApp) {

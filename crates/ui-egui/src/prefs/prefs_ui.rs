@@ -86,6 +86,8 @@ use fields::{
 #[cfg(test)]
 use graphics::{gpu_status_rows, rendering_mode_value};
 use save::SaveRetry;
+#[cfg(test)]
+pub(crate) use save::retry_discards_now;
 pub(crate) use save::save_preferences;
 #[cfg(test)]
 use save::{SAVE_RETRY_MAX_S, SAVE_RETRY_S, merge_changes, persist};

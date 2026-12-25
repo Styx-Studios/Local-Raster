@@ -24,7 +24,10 @@ fn services(entries: Vec<Recoverable>) -> (Services, RecoveryLog) {
         Services {
             recover: Some(Box::new(move || entries.take().unwrap_or_default())),
             adopt_autosave: Some(Box::new(move |id, key| adopted.lock().unwrap().push(format!("adopt {id} {key}")))),
-            discard_autosave: Some(Box::new(move |id| discarded.lock().unwrap().push(format!("discard {id}")))),
+            discard_autosave: Some(Box::new(move |id| {
+                discarded.lock().unwrap().push(format!("discard {id}"));
+                Ok(())
+            })),
             ..Default::default()
         },
         log,

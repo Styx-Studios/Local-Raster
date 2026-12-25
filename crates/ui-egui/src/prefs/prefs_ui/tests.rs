@@ -1966,7 +1966,10 @@ fn recovered_documents_adopt_their_entries_until_saved_or_closed() {
             l1.lock().unwrap().push(format!("save {}", d.id.0));
             Ok(())
         })),
-        discard_autosave: Some(Box::new(move |id: u64| l2.lock().unwrap().push(format!("discard {id}")))),
+        discard_autosave: Some(Box::new(move |id: u64| {
+            l2.lock().unwrap().push(format!("discard {id}"));
+            Ok(())
+        })),
         recover: Some(Box::new(move || {
             ["a", "b"].map(|key| crate::Recoverable { key: key.into(), name: "R".into(), path: None, load: Box::new(move || Ok(doc())) }).into()
         })),

@@ -482,9 +482,7 @@ fn recovery_services(dir: Option<PathBuf>) -> Services {
         })),
         autosave_results: Some(Box::new(move || with_store(&s4, |s| s.take_completed()).unwrap_or_default())),
         flush_autosaves: Some(Box::new(move || with_store(&s5, RecoveryStore::flush).unwrap_or_default())),
-        discard_autosave: Some(Box::new(move |id: u64| {
-            let _ = with_store(&s2, |s| s.discard(id));
-        })),
+        discard_autosave: Some(Box::new(move |id: u64| with_store(&s2, |s| s.discard(id))?.map_err(|e| e.to_string()))),
         recover: Some(Box::new(move || {
             let Some(dir) = recover_dir.as_ref() else { return Vec::new() };
             localraster_format::list_recovery(dir)

@@ -1,6 +1,6 @@
 //! One background check at startup and a non-modal window for release information.
 
-use craft_update::updater::{Action, Updater};
+use craft_update::updater::Updater;
 use localraster_engine::updates_cmds::Status;
 use serde_json::Value;
 
@@ -11,7 +11,7 @@ pub(crate) struct Runtime {
     notified_version: Option<String>,
     /// The startup prompt and the self-update behind it (desktop).
     /// `None` in an app nobody installed: a test, an example (see [`crate::Services::updater`]).
-    updater: Option<Updater>,
+    pub(crate) updater: Option<Updater>,
 }
 
 impl Runtime {
@@ -81,25 +81,8 @@ pub(crate) fn tick(app: &mut LocalRasterApp, ctx: &egui::Context) {
 }
 
 pub(crate) fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
-    let mut download: Option<String> = None;
-    if let Some(mut updater) = app.updates_rt.updater.take() {
-        let was_open = updater.prompt_open();
-        updater.tick(ctx);
-        // The restart helper is scheduled before the app closes, so no update starts over unsaved work.
-        let clean = !app.has_unsaved_work();
-        match updater.show_if(ctx, clean) {
-            Action::None => {}
-            Action::OpenUrl(url) => download = Some(url),
-            // The guarded close path asks about unsaved work and waits for saves; the restart helper
-            // relaunches once the process exits.
-            Action::Close => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
-        }
-        if was_open && !updater.prompt_open() {
-            app.ui.updates_open = false;
-        }
-        app.updates_rt.updater = Some(updater);
-    }
-    if let Some(url) = download {
+    let page = app.update_step(ctx, Updater::show_if);
+    if let Some(url) = page {
         crate::links::open(app, ctx, &url);
     }
     if app.updates_rt.prompt_open() {
@@ -132,6 +115,7 @@ fn check_status(status: &Status) -> craft_update::updater::Status {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use craft_update::Paths;
     use crate::{Services, menus};
     use localraster_engine::{Session, updates_cmds::Release};
     use std::sync::{Arc, Mutex, mpsc};
