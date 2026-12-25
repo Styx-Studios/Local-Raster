@@ -99,9 +99,10 @@ the control port and the GPU marker; it shows nothing while it waits.
 - **The end of the Windows session** asks nothing. `on_session_end` queues a recovery copy of each changed document, writes the
   preferences if they changed, and waits for the copies until 1.5 seconds after the phase began (two phases; the system gives
   about 5 seconds for everything). A refused copy is tried once more in the next phase. With Autosave off no copy is written.
-- **Still lost:** at the end of the session, every unsaved change when Autosave is off, whatever is not in the document yet (an open dialog, a transform, a crop, a path or a
-  lasso in progress) and a copy that Windows does not give time to finish (the document's previous copy stays). With an
-  update, the undo history, an action still being recorded, and the link to an SVG open in an external editor.
+- **Still lost:** at the end of the session, every unsaved change when Autosave is off, whatever is not in the document
+  yet (an open dialog, a transform, a crop, a path or a lasso in progress) and a copy that Windows does not give time to
+  finish (the document's previous copy stays). With an update, the undo history, an action still being recorded, and the
+  link to an SVG open in an external editor.
 
 ## Tests and the system
 No test touches the system of whoever runs it. The clipboard, the printers, the file dialogs, the updater's folders and the
