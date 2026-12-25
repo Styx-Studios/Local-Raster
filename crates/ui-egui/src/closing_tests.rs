@@ -451,9 +451,9 @@ fn a_writer_that_never_answers_does_not_hold_the_end_of_the_session() {
     assert_eq!(recovery.take(), Vec::<String>::new());
     // A newer change is asked for all the same: the writer keeps the newest of what waits.
     change(&mut app);
-    let revision = app.session.active().unwrap().revision;
+    let newest = app.session.active().map(|d| format!("write {} {}", d.doc.id.0, d.revision)).unwrap();
     crate::prefs_ui::queue_recovery_copies(&mut app);
-    assert!(recovery.take().iter().all(|asked| asked.ends_with(&format!(" {revision}"))));
+    assert_eq!(recovery.take(), [newest]);
     // The system gives both phases about five seconds together.
     assert!(start.elapsed() < Duration::from_secs(4), "{:?}", start.elapsed());
 }
