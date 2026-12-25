@@ -287,17 +287,19 @@ fn linux_display_session() -> linux_libs::DisplaySession {
 /// What a dialog says of a control server that can't be set up. `None` when it was asked for on the command line or in the
 /// environment (`cli_port`): a script or a client did, reads the exit status, and may have nobody to close a dialog.
 fn control_failure_dialog(error: &str, cli_port: Option<u16>) -> Option<String> {
-    cli_port.is_none().then(|| format!("{error}\n\nThe control server is on in Preferences › Integrations › Control Port."))
+    cli_port.is_none().then(|| format!("{error}\n\nThe control server is on in Preferences › Integrations › Control Port. A start with --control <another port> on the command line uses that port instead."))
 }
 
-/// Says that the control server can't be set up. `show` puts a text on the screen and waits for its answer.
+/// Says that the control server can't be set up. `show` puts a text on the screen and waits for its answer, which may take
+/// hours: `release` lets go of the single instance first, or a file opened meanwhile would wait for a process that only
+/// shows a dialog.
 fn tell_control_failure(error: &str, cli_port: Option<u16>, release: impl FnOnce(), show: impl FnOnce(&str)) {
     eprintln!("localraster: {error}");
     if let Some(text) = control_failure_dialog(error, cli_port) {
         log::error!("Local Raster could not start: {error}");
+        release();
         show(&text);
     }
-    release();
 }
 
 /// The control server's port, token and workspace, when it is on (exits 2 on a bad configuration, after `release` let go of
@@ -385,9 +387,10 @@ fn early_failure(child: &mut std::process::Child, limit: std::time::Duration) ->
     }
 }
 
-/// Whether a relaunch that ended with `code` said nothing of its failure.
-fn ended_untold(_code: Option<i32>) -> bool {
-    false
+/// Whether a relaunch that ended with `code` said nothing of its failure. This program ends with 1 or 2 once it said why; a
+/// driver that ends the process leaves an `NTSTATUS`, a panic leaves 101 and a signal no code at all.
+fn ended_untold(code: Option<i32>) -> bool {
+    !matches!(code, Some(1 | 2))
 }
 
 /// What this start holds that a relaunch needs for itself. The control port is not here: its listener goes with the closure
