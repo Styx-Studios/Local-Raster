@@ -23,7 +23,8 @@ const PRINT_UI: &str = "crates/ui-egui/src/dialogs/file_ui/print.rs";
 /// The desktop program's tests, which start it with folders of their own.
 const PROGRAM_TESTS: &str = "apps/localraster/tests/it/main.rs";
 
-/// What reaches the system, as whole words of the Rust that says it, and the only files that may.
+/// What reaches the system, as whole words of the Rust that says it, and the only files that may: each for that alone, and
+/// in the code of the app, not in the tests at the end of the same file ([`IN_ITS_TESTS_TOO`]).
 const REACHES: [(&str, &[&str]); 51] = [
     // The clipboard. The one test that uses the real one is ignored.
     ("arboard", &[SERVICES, "apps/localraster/src/services/tests.rs"]),
@@ -138,6 +139,9 @@ const REACHES: [(&str, &[&str]); 51] = [
     ("env!(\"CARGO_BIN_EXE_localraster\")", &[PROGRAM_TESTS]),
 ];
 
+/// What a file listed for it may reach in the tests at its end too: sockets of this machine, and a variable's name.
+const IN_ITS_TESTS_TOO: [&str; 3] = ["TcpStream", "TcpListener", "\"APPDATA\""];
+
 /// The programs that any file, test or not, may start (or other things called `Command`).
 const STARTS: [&str; 32] = [
     "apps/localraster-cli/tests/it/cli.rs",
@@ -247,9 +251,25 @@ fn says(line: &str, what: &str) -> bool {
     })
 }
 
+/// Every path of the tree of a `use`, whole, with the other name it is given.
+fn paths(tree: &str) -> Vec<String> {
+    let tree = tree.split_whitespace().collect::<Vec<_>>().join(" ");
+    let Some((head, names)) = tree.split_once('{') else { return vec![tree] };
+    let names = names.trim_end().strip_suffix('}').unwrap_or(names);
+    let (mut out, mut depth) = (vec![String::new()], 0);
+    for c in names.chars() {
+        depth += i32::from(c == '{') - i32::from(c == '}');
+        match out.last_mut() {
+            Some(name) if c != ',' || depth > 0 => name.push(c),
+            _ => out.push(String::new()),
+        }
+    }
+    out.iter().filter(|name| !name.trim().is_empty()).flat_map(|name| paths(name)).map(|name| format!("{}{name}", head.trim())).collect()
+}
+
 /// The names of what reaches the system that a `use` of `code` gives another name, or takes out of their module: under
-/// either, nothing here would be recognised.
-fn renamed(code: &str) -> Vec<String> {
+/// either, nothing here would be recognised. Each with what it reaches.
+fn renamed(code: &str) -> Vec<(String, &'static str)> {
     const WATCHED: [&str; 21] = [
         "arboard",
         "rfd",
@@ -273,18 +293,30 @@ fn renamed(code: &str) -> Vec<String> {
         "services",
         "AsyncFileDialog",
     ];
-    const TAKEN_OUT: [&str; 11] = [
+    const TAKEN_OUT: [&str; 23] = [
         "craft_print::printers",
         "craft_print::submit",
-        "craft_print::{",
-        "rgb::{",
+        "craft_print::*",
+        "rgb::printers",
+        "rgb::print",
+        "rgb::default_printer",
+        "rgb::default_settings",
+        "rgb::page",
+        "rgb::settings_dialog",
+        "rgb::*",
         "open::that",
-        "eframe::{run_native",
+        "open::*",
+        "eframe::run_native",
         "eframe::storage_dir",
-        "app_dirs::{",
+        "eframe::*",
         "app_dirs::config_dir",
-        "services::{config_dir",
+        "app_dirs::recovery_dir",
+        "app_dirs::current",
+        "app_dirs::*",
         "services::config_dir",
+        "services::recovery_dir",
+        "services::prefs_file",
+        "services::presets_dir",
     ];
     let mut found = Vec::new();
     for (at, _) in code.match_indices("use ") {
@@ -293,26 +325,28 @@ fn renamed(code: &str) -> Vec<String> {
         if !(before.is_empty() || before.starts_with("pub")) {
             continue;
         }
-        let statement = code[at + 4..].split(';').next().unwrap_or_default();
-        for name in statement.split([',', '{', '}']).map(str::trim) {
-            if let Some((from, _)) = name.split_once(" as ")
-                && !name.ends_with(" as _")
-                && from.split("::").any(|part| WATCHED.contains(&part.trim()))
-            {
-                found.push(name.to_string());
+        for path in paths(code[at + 4..].split(';').next().unwrap_or_default()) {
+            let (from, to) = path.split_once(" as ").unwrap_or((&path, "_"));
+            if to != "_" {
+                found.extend(WATCHED.iter().filter(|name| from.split("::").any(|part| part == **name)).map(|name| (path.clone(), *name)));
             }
+            let taken = |what: &&&str| from.strip_suffix(**what).is_some_and(|before| before.is_empty() || before.ends_with("::"));
+            found.extend(TAKEN_OUT.iter().filter(taken).map(|what| (path.clone(), *what)));
         }
-        let plain: String = statement.split_whitespace().collect();
-        found.extend(TAKEN_OUT.iter().filter(|what| plain.contains(*what)).map(|_| plain.clone()));
     }
     found
+}
+
+/// Whether the whole of the file `name` is tests.
+fn only_tests(name: &str) -> bool {
+    let file = name.rsplit('/').next().unwrap_or(name);
+    name.contains("/tests/") || file == "tests.rs" || file.ends_with("_tests.rs")
 }
 
 /// The part of `text`, the source of `name`, that is tests: all of a file of tests, and what follows the first test
 /// module of the others.
 pub(crate) fn tests_of<'a>(name: &str, text: &'a str) -> &'a str {
-    let file = name.rsplit('/').next().unwrap_or(name);
-    if name.contains("/tests/") || file == "tests.rs" || file.ends_with("_tests.rs") {
+    if only_tests(name) {
         return text;
     }
     text.match_indices("#[cfg(test)]\n")
@@ -327,17 +361,23 @@ pub(crate) fn tests_of<'a>(name: &str, text: &'a str) -> &'a str {
 fn reached(name: &str, text: &str) -> Vec<String> {
     let code: String = text.lines().filter(|l| !l.trim_start().starts_with("//")).flat_map(|line| [line, "\n"]).collect();
     let all = squeezed(text);
-    let mut found: Vec<String> = Vec::new();
-    // The files that may do the thing may also name it their way.
-    if !REACHES.iter().any(|(_, by)| by.contains(&name)) || name == MAIN {
-        found.extend(renamed(&code).iter().map(|names| format!("{name}: another name, {names}")));
+    let tests = squeezed(tests_of(name, text));
+    // A file that may do a thing may also name it its way.
+    let listed_for = |why: &str| REACHES.iter().any(|(what, by)| by.contains(&name) && says(what, why));
+    let names = renamed(&code).into_iter().filter(|(_, why)| !listed_for(why));
+    let mut found: Vec<String> = names.map(|(path, _)| format!("{name}: another name, {path}")).collect();
+    for (what, by) in &REACHES {
+        let said = squeezed(what);
+        if !by.contains(&name) {
+            found.extend(says(&all, &said).then(|| format!("{name}: {what}")));
+        } else if !only_tests(name) && !IN_ITS_TESTS_TOO.contains(what) {
+            // The list lets the app's code through, not the tests at the end of the same file.
+            found.extend(says(&tests, &said).then(|| format!("the tests of {name}: {what}")));
+        }
     }
-    let may_not = REACHES.iter().filter(|(what, by)| !by.contains(&name) && says(&all, &squeezed(what)));
-    found.extend(may_not.map(|(what, _)| format!("{name}: {what}")));
     if says(&all, "Command::new") && !STARTS.contains(&name) {
         found.push(format!("{name}: starts a program"));
     }
-    let tests = squeezed(tests_of(name, text));
     found.extend(NOT_IN_TESTS.iter().filter(|what| says(&tests, &squeezed(what))).map(|what| format!("the tests of {name}: {what}")));
     found
 }
