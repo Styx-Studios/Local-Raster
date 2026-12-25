@@ -389,7 +389,7 @@ mod tests {
 
     #[test]
     fn settings_files_are_read_from_the_config_dir() {
-        let dir = std::env::temp_dir().join(format!("localraster-caption-{}", std::process::id()));
+        let dir = crate::test_temp::temp_dir().join(format!("localraster-caption-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("gtk-3.0")).unwrap();
         std::fs::write(dir.join("gtk-3.0/settings.ini"), "[Settings]\ngtk-theme-name=Yaru\ngtk-decoration-layout=close,maximize:\n").unwrap();
         std::fs::write(dir.join("kwinrc"), "[org.kde.kdecoration2]\nButtonsOnRight=AX\n").unwrap();

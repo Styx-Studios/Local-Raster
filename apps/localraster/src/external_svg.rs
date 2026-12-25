@@ -905,7 +905,7 @@ mod native {
         /// bundle opened through LaunchServices gets the original.
         #[test]
         fn only_vectorcraft_editors_get_a_regenerated_ai() {
-            let root = std::env::temp_dir();
+            let root = crate::test_temp::temp_dir();
             let program = |name: &str| Resolved::direct(root.join(name));
             assert!(is_vectorcraft(&program(if cfg!(windows) { "vectorcraft.exe" } else { "vectorcraft" }), false));
             assert!(!is_vectorcraft(&program(if cfg!(windows) { "Illustrator.exe" } else { "Illustrator" }), false));

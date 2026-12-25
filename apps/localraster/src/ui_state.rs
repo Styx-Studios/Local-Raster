@@ -383,7 +383,7 @@ mod tests {
             assert!(!saved_position(text), "{text:?}");
         }
         assert!(!super::has_saved_position(None));
-        assert!(!super::has_saved_position(Some(&std::env::temp_dir().join("localraster-missing-ui.ron"))));
+        assert!(!super::has_saved_position(Some(&crate::test_temp::temp_dir().join("localraster-missing-ui.ron"))));
     }
 
     #[test]
@@ -398,7 +398,7 @@ mod tests {
 
     #[test]
     fn sanitize_removes_only_a_bad_file_and_migrates_a_good_one() {
-        let dir = std::env::temp_dir().join(format!("localraster-ui-state-{}", std::process::id()));
+        let dir = crate::test_temp::temp_dir().join(format!("localraster-ui-state-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let good = dir.join("good.ron");
         let bad = dir.join("bad.ron");
@@ -424,7 +424,7 @@ mod tests {
 
     #[test]
     fn the_backup_is_not_overwritten_by_a_later_migration() {
-        let dir = std::env::temp_dir().join(format!("localraster-ui-state-backup-{}", std::process::id()));
+        let dir = crate::test_temp::temp_dir().join(format!("localraster-ui-state-backup-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("ui.ron");
         std::fs::write(&path, file(WINDOW, "1.0")).unwrap();

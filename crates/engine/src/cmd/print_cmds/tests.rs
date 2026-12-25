@@ -714,6 +714,21 @@ fn disabled_printing_never_spools() {
     assert!(r["command"].is_array(), "{r}");
 }
 
+/// A session with stand-in printers takes no job: the system's default printer is not one of them.
+#[test]
+fn a_session_with_stand_in_printers_never_reaches_the_spooler() {
+    let mut s = Session::new();
+    // Neither route may be reached if the refusal is gone.
+    super::disable_printing();
+    s.printer_source = Some(test_printers());
+    s.execute("file.new", json!({"width": 8, "height": 8})).unwrap();
+    for command in [json!({}), json!({"printer": "Office"}), json!({"labels": true, "send": true})] {
+        let e = s.execute("file.print", command.clone()).unwrap_err().to_string();
+        assert!(e.contains("stand-in printers"), "{command}: {e}");
+    }
+    assert_eq!(s.execute("file.print", json!({"dryRun": true})).unwrap()["sent"], false);
+}
+
 #[test]
 fn printers_lists_the_spooler_destinations_without_a_document() {
     let mut s = Session::new();

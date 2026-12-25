@@ -423,6 +423,12 @@ pub struct Services {
     pub alert: Option<fn()>,
     /// Starts a background check for published releases (desktop, outside Flatpak).
     pub check_updates: Option<localraster_engine::updates_cmds::CheckFn>,
+    /// The updater of the installed app. Only the desktop app's start gives one: its folders hold the `window.lock` of the
+    /// person's open window and the update that may be waiting for it. Without one, a release found is not offered.
+    pub updater: Option<craft_update::updater::Updater>,
+    /// Whether this app may ask the system for its printers and send them a job. Only the desktop app's start says so;
+    /// otherwise the session lists no printer, and refuses to print, unless it was given stand-ins.
+    pub system_printers: bool,
     /// Files delivered asynchronously (web drag-and-drop): drained every frame and opened as
     /// documents.
     pub inbox: Option<Inbox>,

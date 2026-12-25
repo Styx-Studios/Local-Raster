@@ -11,7 +11,7 @@ fn a_chosen_path_that_is_not_valid_unicode_is_an_error_not_another_name() {
     #[cfg(unix)]
     let bad = {
         use std::os::unix::ffi::OsStrExt;
-        std::env::temp_dir().join(std::ffi::OsStr::from_bytes(b"img\xFF.png"))
+        crate::test_temp::temp_dir().join(std::ffi::OsStr::from_bytes(b"img\xFF.png"))
     };
     #[cfg(windows)]
     let bad = {
@@ -19,9 +19,9 @@ fn a_chosen_path_that_is_not_valid_unicode_is_an_error_not_another_name() {
         let mut wide: Vec<u16> = "img".encode_utf16().collect();
         wide.push(0xD800);
         wide.extend(".png".encode_utf16());
-        std::env::temp_dir().join(std::ffi::OsString::from_wide(&wide))
+        crate::test_temp::temp_dir().join(std::ffi::OsString::from_wide(&wide))
     };
-    let good = std::env::temp_dir().join("ok.png");
+    let good = crate::test_temp::temp_dir().join("ok.png");
     let save = |path: &Path| answer_one(path, true, FileDialogAnswer::SaveTo);
     assert!(matches!(save(&bad), FileDialogAnswer::Unavailable(e) if e.contains("not valid Unicode") && e.contains("another name")));
     assert!(matches!(save(&good), FileDialogAnswer::SaveTo(p) if p == good.to_str().unwrap()));
@@ -70,7 +70,7 @@ fn the_picked_file_type_gives_the_name_its_extension() {
 #[ignore = "requires exclusive use of the Windows clipboard"]
 fn busy_native_clipboard_preserves_copied_shape() {
     for id in ["edit.paste", "edit.pasteSpecial.pasteInPlace"] {
-        let mut native = native(None);
+        let mut native = native(None, Folders::default());
         let services =
             Services { clipboard_set_image: native.clipboard_set_image.take(), clipboard_get_image: native.clipboard_get_image.take(), ..Default::default() };
         let mut app = LocalRasterApp::new(Session::new(), services);
@@ -183,7 +183,12 @@ fn open_filters_keep_literal_extensions_on_windows_and_macos() {
 
 #[test]
 fn native_services_provide_update_transport() {
-    assert!(native(None).check_updates.is_some());
+    let mut services = native(None, Folders::default());
+    assert!(services.check_updates.is_some());
+    // Without folders, nothing is read or kept.
+    assert_eq!(services.load_prefs.as_mut().unwrap()(), None);
+    assert!(services.save_prefs.as_mut().unwrap()("{}").is_err());
+    assert!(services.recover.as_mut().unwrap()().is_empty());
 }
 
 #[test]
@@ -375,7 +380,7 @@ fn the_windows_save_dialog_gets_a_bare_name_so_the_type_picks_the_extension() {
 /// (Windows, and macOS by default), and only there. Two files with the same contents are two.
 #[test]
 fn same_file_follows_the_file_system() {
-    let dir = std::env::temp_dir().join(format!("localraster-same-file-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-same-file-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let (cat, dog, upper) = (dir.join("CAT.psd"), dir.join("dog.psd"), dir.join("CAT.PSD"));
     std::fs::write(&cat, b"same").unwrap();
@@ -392,7 +397,7 @@ fn same_file_follows_the_file_system() {
 /// where letter case is ignored, is the same entry.
 #[test]
 fn a_hard_link_is_another_entry() {
-    let dir = std::env::temp_dir().join(format!("localraster-same-entry-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-same-entry-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("other")).unwrap();
     let (cat, bare, upper, other) = (dir.join("CAT.psd"), dir.join("CAT"), dir.join("CAT.PSD"), dir.join("other").join("CAT.psd"));
     std::fs::write(&cat, b"cat").unwrap();
@@ -472,7 +477,7 @@ fn autosave(app: &mut LocalRasterApp, ctx: &egui::Context) {
 
 #[test]
 fn recovered_documents_survive_a_second_crash_until_saved_or_closed() {
-    let dir = std::env::temp_dir().join(format!("localraster-recovery-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-recovery-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let ctx = egui::Context::default();
     // Launch 1: two unsaved documents are autosaved, then the app crashes.
@@ -580,7 +585,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn temp(tag: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
-    let d = std::env::temp_dir().join(format!("localraster-services-{tag}-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let d = crate::test_temp::temp_dir().join(format!("localraster-services-{tag}-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d

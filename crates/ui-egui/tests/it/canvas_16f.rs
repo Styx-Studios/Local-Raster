@@ -212,7 +212,7 @@ fn screen(doc: Document, setup: &[(&str, serde_json::Value)], name: &str) -> Opt
     }
     harness.run_steps(6);
     let img = harness.render().expect("render");
-    let out = std::env::temp_dir().join(name);
+    let out = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _ = img.save(&out);
     eprintln!("screen: {}", out.display());
     Some(Screen { w: img.width(), h: img.height(), px: img.into_raw() })

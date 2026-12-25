@@ -338,7 +338,11 @@ pub fn config_dir() -> Option<PathBuf> {
 }
 
 pub fn prefs_file() -> Option<PathBuf> {
-    config_dir().map(|d| d.join("preferences.json"))
+    config_dir().map(|d| prefs_in(&d))
+}
+
+fn prefs_in(config: &Path) -> PathBuf {
+    config.join("preferences.json")
 }
 
 /// The brush preset store (one file per preset group plus tip bitmaps; see
@@ -350,8 +354,18 @@ pub fn presets_dir() -> Option<PathBuf> {
 /// Crash-recovery autosaves: under the settings directory, except where that is synced with the
 /// settings: the Windows roaming profile and the Linux config folder (see
 /// [`crate::app_dirs::resolve_recovery`]).
-fn recovery_dir() -> Option<PathBuf> {
+pub fn recovery_dir() -> Option<PathBuf> {
     crate::app_dirs::recovery_dir()
+}
+
+/// The folders [`native`] works in. `main` alone asks for the person's own ([`config_dir`], [`recovery_dir`]): asking can
+/// already move folders an earlier version left.
+#[derive(Clone, Debug, Default)]
+pub struct Folders {
+    /// Preferences.
+    pub config: Option<PathBuf>,
+    /// Crash-recovery autosaves.
+    pub recovery: Option<PathBuf>,
 }
 
 /// Write `bytes` crash-safely (temp file beside the target, fsync, rename, directory fsync; see
@@ -635,7 +649,9 @@ fn shell_word(s: &str) -> String {
     if s.bytes().all(|b| b.is_ascii_alphanumeric() || b"/._-+:,@".contains(&b)) { s.to_string() } else { format!("'{}'", s.replace('\'', r"'\''")) }
 }
 
-pub fn native(automation: Option<localraster_automation::AuthorizedWorkspace>) -> Services {
+pub fn native(automation: Option<localraster_automation::AuthorizedWorkspace>, folders: Folders) -> Services {
+    let prefs = folders.config.as_deref().map(prefs_in);
+    let saved_prefs = prefs.clone();
     let clip: Rc<RefCell<Option<arboard::Clipboard>>> = Rc::default();
     let clip_unreadable: Rc<Cell<bool>> = Rc::default();
     let automation_read = automation.clone().map(|workspace| {
@@ -749,9 +765,9 @@ pub fn native(automation: Option<localraster_automation::AuthorizedWorkspace>) -
             })
         }),
         clipboard_unreadable: Some(Box::new(move || clip_unreadable.get())),
-        load_prefs: Some(Box::new(|| std::fs::read_to_string(prefs_file()?).ok())),
+        load_prefs: Some(Box::new(move || std::fs::read_to_string(saved_prefs.as_deref()?).ok())),
         photoshop_shortcuts: Some(Box::new(|| crate::photoshop_settings::live_keyboard_shortcuts(&|k| std::env::var_os(k)))),
-        save_prefs: Some(Box::new(|text: &str| write_atomic(&prefs_file().ok_or("no config directory")?, text.as_bytes()))),
+        save_prefs: Some(Box::new(move |text: &str| write_atomic(prefs.as_deref().ok_or("no config directory")?, text.as_bytes()))),
         // The desktop's answer reaches `ctx.system_theme()` through `craft_desktop_theme` (main.rs).
         system_theme: None,
         append_text: Some(Box::new(|path: &str, text: &str| {
@@ -764,7 +780,10 @@ pub fn native(automation: Option<localraster_automation::AuthorizedWorkspace>) -
         // Set by main, which starts loading the store before the window opens.
         preset_store: None,
         is_wayland: false,
-        ..recovery_services(recovery_dir())
+        // Set by main, for the app the person opened.
+        updater: None,
+        system_printers: true,
+        ..recovery_services(folders.recovery)
     }
 }
 

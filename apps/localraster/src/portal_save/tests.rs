@@ -108,7 +108,7 @@ fn request(name: &str) -> SaveRequest {
 /// and Save As writes it with that type's extension.
 #[test]
 fn save_as_follows_the_file_type_picked_in_the_portal_dialog() {
-    let dir = std::env::temp_dir().join(format!("localraster-portal-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-portal-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let typed = format!("file://{}/Untitled-1.psd", dir.display());
     let typed: &'static str = Box::leak(typed.into_boxed_str());
@@ -132,7 +132,7 @@ fn save_as_follows_the_file_type_picked_in_the_portal_dialog() {
 /// that then exists is asked about under that name.
 #[test]
 fn a_bare_name_takes_the_picked_type_and_an_existing_target_is_asked_about() {
-    let dir = std::env::temp_dir().join(format!("localraster-portal-bare-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-portal-bare-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("test.psd"), b"open document").unwrap();
     let uri = |name: &str| -> &'static str { Box::leak(format!("file://{}/{name}", dir.display()).into_boxed_str()) };
@@ -205,7 +205,7 @@ fn the_answer_is_awaited_on_the_handle_the_portal_returns() {
 /// name (so the portal asks before replacing it) instead of overwriting it unasked.
 #[test]
 fn a_renamed_file_that_exists_is_confirmed_in_the_dialog() {
-    let dir = std::env::temp_dir().join(format!("localraster-portal-exists-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-portal-exists-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("art.png"), b"old").unwrap();
     let typed: &'static str = Box::leak(format!("file://{}/art.psd", dir.display()).into_boxed_str());

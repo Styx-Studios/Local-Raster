@@ -46,7 +46,7 @@ fn answer(app: &mut LocalRasterApp) {
 
 /// Files named `names` (holding `bytes`) in a fresh directory for `tag`: (directory, paths).
 fn files(tag: &str, names: &[&str], bytes: &[u8]) -> (std::path::PathBuf, Vec<String>) {
-    let dir = std::env::temp_dir().join(format!("localraster-file-open-{tag}-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-file-open-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let paths = names
         .iter()
@@ -288,7 +288,7 @@ fn open_failures_are_errors_and_leave_no_document() {
 
 #[test]
 fn a_picked_file_that_cannot_be_read_is_reported_like_any_open_failure() {
-    let missing = std::env::temp_dir().join("localraster-missing-dir").join("big.psb").to_string_lossy().into_owned();
+    let missing = crate::test_temp::temp_dir().join("localraster-missing-dir").join("big.psb").to_string_lossy().into_owned();
     let picked = || Some(FileDialogAnswer::Paths(vec![missing.clone()]));
     let (mut app, _) = app_with(vec![picked(), picked(), None]);
     app.open_dialog_file().unwrap();
@@ -311,8 +311,8 @@ fn a_picked_file_that_cannot_be_read_is_reported_like_any_open_failure() {
 #[test]
 fn open_paths_reports_each_failure_without_panicking() {
     let (mut app, _) = app_with(Vec::new());
-    let missing = std::env::temp_dir().join("localraster-definitely-missing-file.psd").to_string_lossy().to_string();
-    let dir = std::env::temp_dir().to_string_lossy().to_string();
+    let missing = crate::test_temp::temp_dir().join("localraster-definitely-missing-file.psd").to_string_lossy().to_string();
+    let dir = crate::test_temp::temp_dir().to_string_lossy().to_string();
     let n = app.open_paths(&[missing, String::new(), dir, "\u{0}".into()]);
     assert_eq!(n, 0);
     assert!(app.session.documents().is_empty());
@@ -325,7 +325,7 @@ fn open_paths_reports_each_failure_without_panicking() {
 
 #[test]
 fn os_open_events_open_files_with_paths() {
-    let dir = std::env::temp_dir().join(format!("localraster-os-open-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-os-open-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let a = dir.join("a.psd");
     let b = dir.join("b.png");
@@ -401,7 +401,7 @@ fn doc_names(app: &LocalRasterApp) -> Vec<String> {
 #[test]
 fn dropped_files_open_with_path_and_recent() {
     let (mut app, _) = app_with(Vec::new());
-    let dir = std::env::temp_dir().join(format!("localraster-drop-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-drop-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let abs = dir.join("dropped.psd");
     std::fs::write(&abs, b"x").unwrap();
@@ -457,7 +457,7 @@ fn history_steps(app: &LocalRasterApp) -> usize {
 /// Transform; the next is placed once the previous transform is committed or cancelled.
 #[test]
 fn files_dropped_onto_the_canvas_are_placed_in_free_transform_one_by_one() {
-    let dir = std::env::temp_dir().join(format!("localraster-drop-place-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-drop-place-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let abs = dir.join("photo.png");
     std::fs::write(&abs, png_bytes(200, 100)).unwrap();
@@ -627,7 +627,7 @@ fn a_drop_slot_counts_documents_not_the_tabs_shown() {
 /// in the frame that takes the drop), so the source window ends up behind it.
 #[test]
 fn a_drop_brings_the_window_to_the_front() {
-    let dir = std::env::temp_dir().join(format!("localraster-drop-focus-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-drop-focus-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("photo.png");
     std::fs::write(&file, png_bytes(8, 8)).unwrap();
@@ -650,7 +650,7 @@ fn a_drop_brings_the_window_to_the_front() {
 /// service picks a slot; files dropped there open (in the background) at it; dropped on the canvas they're placed in Free Transform, and Esc takes the place back.
 #[test]
 fn drag_and_drop_in_the_running_app() {
-    let dir = std::env::temp_dir().join(format!("localraster-drop-app-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-drop-app-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("photo.png");
     std::fs::write(&file, png_bytes(40, 30)).unwrap();
@@ -1055,7 +1055,7 @@ fn non_unicode_path() -> std::path::PathBuf {
         wide.extend(".png".encode_utf16());
         std::ffi::OsString::from_wide(&wide)
     };
-    std::env::temp_dir().join(name)
+    crate::test_temp::temp_dir().join(name)
 }
 
 /// #6601: a lossy copy of such a name is another file's name, so it is refused instead.
@@ -1066,7 +1066,7 @@ fn a_path_that_is_not_valid_unicode_is_refused_not_rewritten() {
     assert!(open.contains("not valid Unicode") && open.contains("open it again"), "{open}");
     let save = path_text(&bad, true).unwrap_err();
     assert!(save.contains("not valid Unicode") && save.contains("another name"), "{save}");
-    let good = std::env::temp_dir().join("img é.png");
+    let good = crate::test_temp::temp_dir().join("img é.png");
     assert_eq!(path_text(&good, true).as_deref(), Ok(good.to_str().unwrap()));
 }
 

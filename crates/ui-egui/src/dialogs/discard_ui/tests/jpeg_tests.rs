@@ -117,7 +117,7 @@ fn resaving_an_opened_jpeg_starts_at_its_own_quality() {
 #[test]
 fn a_copy_recorded_from_the_engine_command_replays() {
     let (mut h, writes) = jpeg_app("unused.jpg");
-    let path = std::env::temp_dir().join(format!("localraster-jpeg-copy-{}.jpg", std::process::id())).to_string_lossy().into_owned();
+    let path = crate::test_temp::temp_dir().join(format!("localraster-jpeg-copy-{}.jpg", std::process::id())).to_string_lossy().into_owned();
     h.state_mut().run("actions.record", json!({})).unwrap();
     h.state_mut().run("file.saveACopy", json!({"path": path, "quality": 90})).unwrap();
     h.state_mut().run("actions.stop", json!({})).unwrap();

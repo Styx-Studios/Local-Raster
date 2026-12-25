@@ -3,20 +3,10 @@
 //! `--safegpu` launched the GUI and logged "Couldn't open --help".
 //!
 //! These run the real binary, and every case must exit before the window opens: Windows and
-//! macOS runners have a desktop, so a launch that gets that far hangs until the test times out.
+//! macOS runners have a desktop, so a launch that gets that far is ended and fails its test.
 //! Cases whose arguments are valid add a usage error before them: `--control-token` with
 //! `--control-token-file` is only checked once every argument is read (and only with `--control`),
 //! so stderr shows how the other arguments were taken.
-
-/// The variables the command line reads: a test that wants one sets it.
-const VARS: [&str; 6] = [
-    "LOCALRASTER_CONTROL_PORT",
-    "LOCALRASTER_CONTROL_TOKEN",
-    "LOCALRASTER_CONTROL_TOKEN_FILE",
-    "LOCALRASTER_AUTOMATION_READ_ROOT",
-    "LOCALRASTER_AUTOMATION_WRITE_ROOT",
-    "LOCALRASTER_IN_WINDOW_MENUS",
-];
 
 /// A usage error found only after every argument is read.
 const LATE_ERROR: [&str; 6] = ["--control", "0", "--control-token", "abcd", "--control-token-file", "token"];
@@ -28,26 +18,13 @@ struct Run {
     stderr: String,
 }
 
-/// Run `localraster` with `args` and `vars` in an isolated config dir.
+/// Run `localraster` with `args` and `vars` in folders of its own.
 fn run_with(args: &[&str], vars: &[(&str, &str)]) -> Run {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("localraster-usage-{}-{n}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let mut cmd = std::process::Command::new(crate::binary());
-    for var in VARS {
-        cmd.env_remove(var);
-    }
-    let output = cmd
-        .args(args)
-        .envs(vars.iter().copied())
-        .env("LOCALRASTER_CONFIG_DIR", &dir)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .env_remove("WAYLAND_SOCKET")
-        .output()
-        .expect("failed to run localraster binary");
-    std::fs::remove_dir_all(&dir).ok();
+    let home = crate::test_temp::temp_dir().join(n.to_string());
+    let output = crate::finish(crate::localraster(&home).args(args).envs(vars.iter().copied()));
+    assert!(!home.join("settings").exists(), "{args:?}: ended after the settings folder was touched");
     Run { status: output.status, stdout: String::from_utf8_lossy(&output.stdout).into_owned(), stderr: String::from_utf8_lossy(&output.stderr).into_owned() }
 }
 

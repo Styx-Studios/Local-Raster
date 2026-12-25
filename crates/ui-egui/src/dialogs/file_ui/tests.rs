@@ -243,7 +243,7 @@ fn save_for_web_dialog_runs_the_command() {
     let (mut app, ctx) = app();
     let r = crate::menus::invoke(&mut app, &ctx, "file.export.saveForWebLegacy", json!({})).unwrap();
     let id = r["dialog"].as_u64().unwrap();
-    let dir = std::env::temp_dir().join(format!("pc-webui-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("pc-webui-{}", std::process::id()));
     let path = dir.join("web.gif").to_string_lossy().into_owned();
     let d = app.ui.dialog_mut(id).unwrap();
     d.fields.insert("format".into(), json!("gif"));
@@ -285,7 +285,7 @@ fn the_save_for_web_dialog_seeds_from_the_remembered_preferences() {
 #[test]
 fn save_for_web_starts_at_the_current_document_size() {
     let (mut app, _) = app();
-    let path = std::env::temp_dir().join(format!("pc-webui-size-{}.png", std::process::id())).to_string_lossy().into_owned();
+    let path = crate::test_temp::temp_dir().join(format!("pc-webui-size-{}.png", std::process::id())).to_string_lossy().into_owned();
     app.run("file.export.saveForWebLegacy", json!({"path": path, "format": "png24", "width": 60, "height": 40, "percent": 50})).unwrap();
     app.run("file.new", json!({"width": 240, "height": 160, "name": "next"})).unwrap();
     let id = open_web(&mut app);
@@ -358,7 +358,7 @@ fn save_for_web_width_keeps_proportions_and_sizes_the_file() {
     }
     let f = h.state().ui.dialogs[0].fields.clone();
     assert_eq!((f["width"].as_f64(), f["height"].as_f64(), f.get("__constrain")), (Some(60.0), Some(40.0), Some(&json!(true))), "{f:?}");
-    let path = std::env::temp_dir().join(format!("pc-webui-wh-{}.png", std::process::id())).to_string_lossy().into_owned();
+    let path = crate::test_temp::temp_dir().join(format!("pc-webui-wh-{}.png", std::process::id())).to_string_lossy().into_owned();
     h.state_mut().ui.dialog_mut(id).unwrap().fields.insert("path".into(), json!(path));
     let r = crate::dialogs::confirm(h.state_mut(), id).unwrap();
     assert_eq!((r["width"].as_u64(), r["height"].as_u64()), (Some(60), Some(40)), "{r}");
@@ -373,7 +373,7 @@ fn save_for_web_reopens_at_full_size_with_the_resample_method() {
     let (app, _) = app();
     let (mut h, id) = web_size_dialog(app);
     type_into_field(&mut h, 120.0, "60");
-    let path = std::env::temp_dir().join(format!("pc-webui-reopen-{}.png", std::process::id())).to_string_lossy().into_owned();
+    let path = crate::test_temp::temp_dir().join(format!("pc-webui-reopen-{}.png", std::process::id())).to_string_lossy().into_owned();
     let d = h.state_mut().ui.dialog_mut(id).unwrap();
     d.fields.insert("resample".into(), json!("nearest"));
     d.fields.insert("path".into(), json!(path));
@@ -617,7 +617,7 @@ fn print_dialog_and_toggles() {
     let (mut app, ctx) = app();
     let r = crate::menus::invoke(&mut app, &ctx, "file.print", json!({})).unwrap();
     let id = r["dialog"].as_u64().unwrap();
-    let out = std::env::temp_dir().join(format!("pc-printui-{}.pdf", std::process::id())).to_string_lossy().into_owned();
+    let out = crate::test_temp::temp_dir().join(format!("pc-printui-{}.pdf", std::process::id())).to_string_lossy().into_owned();
     app.ui.dialog_mut(id).unwrap().fields.insert("output".into(), json!(out));
     let r = crate::dialogs::confirm(&mut app, id).unwrap();
     assert_eq!(r["sent"], false);
@@ -700,7 +700,7 @@ fn print_dialog_opens_with_the_settings_remembered_from_an_earlier_session() {
 fn save_as_pdf_browse_fills_the_output_from_a_save_dialog() {
     use crate::file_dialog::{FileDialogAnswer, FileDialogRequest};
     use egui_kittest::{Harness, kittest::Queryable};
-    let out = std::env::temp_dir().join(format!("pc-printui-browse-{}", std::process::id())).to_string_lossy().into_owned();
+    let out = crate::test_temp::temp_dir().join(format!("pc-printui-browse-{}", std::process::id())).to_string_lossy().into_owned();
     let (show, asked) = crate::file_dialog::fake(vec![Some(FileDialogAnswer::SaveTo(out.clone()))]);
     let mut h = Harness::builder().with_size(egui::vec2(1440.0, 900.0)).with_max_steps(64).build_eframe(move |cc| {
         LocalRasterApp::setup_context(&cc.egui_ctx, Default::default());
@@ -723,7 +723,7 @@ fn save_as_pdf_browse_fills_the_output_from_a_save_dialog() {
 fn print_dialog_does_not_inherit_scripted_send_override() {
     for send in [false, true] {
         let (mut app, ctx) = app();
-        let out = std::env::temp_dir().join(format!("pc-printui-state-{}-{send}.pdf", std::process::id())).to_string_lossy().into_owned();
+        let out = crate::test_temp::temp_dir().join(format!("pc-printui-state-{}-{send}.pdf", std::process::id())).to_string_lossy().into_owned();
         app.session.execute("file.print", json!({"output": out, "send": send, "dryRun": true})).unwrap();
         assert!(app.session.file_menu.last_print.as_ref().unwrap().get("send").is_none());
         let r = crate::menus::invoke(&mut app, &ctx, "file.print", json!({})).unwrap();

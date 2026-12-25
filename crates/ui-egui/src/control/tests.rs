@@ -124,7 +124,7 @@ fn ui_set_turns_the_stroke_trace_on_and_off_at_runtime() {
     assert_eq!(bad["ok"], false);
     // A file path isn't accepted over the channel (it would write outside the automation
     // write root); nothing is created.
-    let path = std::env::temp_dir().join(format!("localraster-trace-{}.csv", std::process::id()));
+    let path = crate::test_temp::temp_dir().join(format!("localraster-trace-{}.csv", std::process::id()));
     let bad = call(&mut app, &ctx, "ui.set", json!({"strokeTrace": path.to_str().unwrap(), "tool": "Pencil"}));
     assert_eq!(bad["ok"], false);
     assert!(!path.exists());
@@ -1547,7 +1547,7 @@ fn gated_app_recording_writes() -> (LocalRasterApp, egui::Context, std::rc::Rc<s
 }
 
 fn outside_target() -> String {
-    std::env::temp_dir().join("outside").join("x.png").to_string_lossy().into_owned()
+    crate::test_temp::temp_dir().join("outside").join("x.png").to_string_lossy().into_owned()
 }
 
 /// `ui.dialog.set` and `ui.dialog.open` never add a marker that picks a dialog's OK handler:
@@ -1860,7 +1860,7 @@ fn control_refuses_linked_smart_objects_in_commands_and_actions_but_local_editin
     use std::sync::Arc;
 
     let (mut app, ctx, smart) = smart_control_app();
-    let path = std::env::temp_dir().join(format!("pc-control-smart-linked-{}.pcraft", std::process::id()));
+    let path = crate::test_temp::temp_dir().join(format!("pc-control-smart-linked-{}.pcraft", std::process::id()));
     let st = app.session.active().unwrap();
     let LayerContent::Smart(sm) = &st.doc.layer(smart).unwrap().content else { panic!("smart fixture") };
     let SmartSource::Embedded { bytes, .. } = &sm.source else { panic!("embedded fixture") };

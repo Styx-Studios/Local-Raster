@@ -7,7 +7,7 @@ fn crashed(backend: &str, adapter_backend: &str) -> Marker {
 
 #[test]
 fn low_latency_drawing_is_read_before_the_window_opens_and_defaults_off() {
-    let dir = std::env::temp_dir().join(format!("localraster-low-latency-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-low-latency-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("preferences.json");
     let read = |json: &str| {
@@ -25,7 +25,7 @@ fn low_latency_drawing_is_read_before_the_window_opens_and_defaults_off() {
 #[test]
 fn display_server_preference_is_read_before_the_window_opens() {
     use localraster_engine::prefs::LinuxDisplayServer;
-    let dir = std::env::temp_dir().join(format!("localraster-display-server-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-display-server-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("preferences.json");
     let read = |json: &str| {
@@ -203,7 +203,7 @@ fn adapter_names_match_loosely_and_the_environment_wins() {
 
 #[test]
 fn gpu_adapter_is_read_before_the_window_opens() {
-    let dir = std::env::temp_dir().join(format!("localraster-gpu-adapter-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-gpu-adapter-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("preferences.json");
     let read = |json: &str| {
@@ -414,7 +414,7 @@ fn a_failed_cpu_start_does_not_pin_later_starts() {
 }
 
 fn temp_dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("localraster-gpu-startup-{name}-{}", std::process::id()));
+    let d = crate::test_temp::temp_dir().join(format!("localraster-gpu-startup-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     d
 }

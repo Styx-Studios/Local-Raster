@@ -1089,7 +1089,7 @@ fn save_for_web_is_off_under_a_pending_transform() {
     crate::menus::invoke(&mut app, &ctx, "edit.freeTransform", json!({})).unwrap();
     assert!(!crate::menus::is_enabled(&app, SAVE_FOR_WEB), "off under the box");
     assert!(crate::menus::invoke(&mut app, &ctx, SAVE_FOR_WEB, json!({})).is_err(), "the dialog doesn't open");
-    let path = std::env::temp_dir().join(format!("pc-web6737-{}.png", std::process::id())).to_string_lossy().into_owned();
+    let path = crate::test_temp::temp_dir().join(format!("pc-web6737-{}.png", std::process::id())).to_string_lossy().into_owned();
     let r = crate::menus::invoke(&mut app, &ctx, SAVE_FOR_WEB, json!({"path": path, "format": "png24"}));
     assert!(r.is_err() && !std::path::Path::new(&path).exists(), "nor does the export run");
     assert!(app.ui.transform.is_some(), "the box stays open");

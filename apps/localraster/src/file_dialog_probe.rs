@@ -154,7 +154,7 @@ mod tests {
 
     #[test]
     fn programs_are_found_on_the_given_path() {
-        let dir = std::env::temp_dir().join(format!("localraster-probe-{}", std::process::id()));
+        let dir = crate::test_temp::temp_dir().join(format!("localraster-probe-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("zenity"), b"").unwrap();
         let path = std::env::join_paths([std::path::Path::new("/nonexistent"), dir.as_path()]).unwrap();

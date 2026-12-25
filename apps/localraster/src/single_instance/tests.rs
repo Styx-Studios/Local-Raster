@@ -5,7 +5,7 @@ use std::sync::mpsc::channel;
 const FAST: Timing = Timing { handoff: Duration::from_millis(1500), ack: Duration::from_millis(500), request: Duration::from_millis(800) };
 
 fn temp_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("localraster-single-instance-{name}-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-single-instance-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
 }
@@ -37,7 +37,7 @@ fn primary(dir: &Path) -> Primary {
 /// A socket path short enough for every Unix (`sun_path` is about 100 bytes; macOS: 104).
 #[cfg(unix)]
 fn short_socket_path(tag: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("pc-si-{}-{tag}", std::process::id())).join(SOCKET_FILE)
+    crate::test_temp::temp_dir().join(format!("pc-si-{}-{tag}", std::process::id())).join(SOCKET_FILE)
 }
 
 /// The loopback port the primary under `dir` listens on.

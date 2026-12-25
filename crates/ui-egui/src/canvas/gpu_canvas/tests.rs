@@ -187,7 +187,7 @@ fn system_info_shows_the_cards_memory() {
 /// amdgpu's VRAM size; a card without one, unreadable ids or a malformed size give nothing.
 #[test]
 fn drm_video_memory_reads_the_matching_cards_vram() {
-    let drm = std::env::temp_dir().join(format!("pc-drm-{}", std::process::id()));
+    let drm = crate::test_temp::temp_dir().join(format!("pc-drm-{}", std::process::id()));
     let card = |name: &str, vendor: &str, device: &str, vram: Option<&str>| {
         let dev = drm.join(name).join("device");
         std::fs::create_dir_all(&dev).unwrap();

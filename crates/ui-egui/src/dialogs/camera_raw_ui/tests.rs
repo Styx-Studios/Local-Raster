@@ -614,7 +614,7 @@ fn auto_sets_the_light_sliders_from_the_image() {
 fn a_sidecar_fills_the_dialog_and_open_writes_it_back() {
     use std::sync::{Arc, Mutex};
     let (mut app, dng) = raw_app();
-    let dir = std::env::temp_dir().join(format!("localraster-sidecar-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-sidecar-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let raw_path = dir.join("IMG_0008.cr2").to_string_lossy().into_owned();
@@ -736,7 +736,7 @@ const LIGHTROOM_SIDECAR: &str = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="
 /// the raw's path and the recorded writes.
 fn raw_with_sidecar(tag: &str, sidecar: Option<&str>) -> (LocalRasterApp, Vec<u8>, std::path::PathBuf, String, Written) {
     let (mut app, dng) = raw_app();
-    let dir = std::env::temp_dir().join(format!("localraster-sidecar-{tag}-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-sidecar-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let raw_path = dir.join("IMG_0100.cr2").to_string_lossy().into_owned();
@@ -941,7 +941,7 @@ fn two_raws_opened_back_to_back_both_finish_their_open() {
 /// one byte larger, is not read (a pipe or device named like one would never end).
 #[test]
 fn sidecars_are_read_from_small_regular_files_only() {
-    let dir = std::env::temp_dir().join(format!("localraster-sidecar-bounded-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-sidecar-bounded-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("folder.xmp")).unwrap();
     let cap = localraster_io::camera_raw_xmp::MAX_XMP_BYTES;

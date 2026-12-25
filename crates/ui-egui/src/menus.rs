@@ -128,7 +128,7 @@ mod open_recent_tests {
             ..Default::default()
         };
         let mut app = LocalRasterApp::new(localraster_engine::Session::new(), services);
-        let path = std::env::temp_dir().join("localraster_recent_test.pcraft");
+        let path = crate::test_temp::temp_dir().join("localraster_recent_test.pcraft");
         std::fs::write(&path, b"x").unwrap();
         let p = path.to_string_lossy().to_string();
         let ctx = egui::Context::default();

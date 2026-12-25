@@ -3,7 +3,7 @@
 
 #[test]
 fn missing_display_does_not_leave_a_gpu_crash_marker() {
-    let dir = std::env::temp_dir().join(format!("localraster-no-display-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-no-display-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let prefs = br#"{"performance":{"gpuBackend":"vulkan","useGpu":true}}"#;
     std::fs::write(dir.join("preferences.json"), prefs).unwrap();
@@ -16,7 +16,7 @@ fn missing_display_does_not_leave_a_gpu_crash_marker() {
 
 #[test]
 fn missing_display_preserves_existing_gpu_crash_evidence() {
-    let dir = std::env::temp_dir().join(format!("localraster-no-display-prior-crash-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-no-display-prior-crash-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let marker = serde_json::json!({
         "backend": "vulkan", "adapter": "Test GPU", "adapterBackend": "vulkan",
@@ -30,16 +30,8 @@ fn missing_display_preserves_existing_gpu_crash_evidence() {
 }
 
 fn launch_without_display(dir: &std::path::Path) -> String {
-    let output = std::process::Command::new(crate::binary())
-        .env("LOCALRASTER_CONFIG_DIR", dir)
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .env_remove("WAYLAND_SOCKET")
-        .env_remove("WGPU_BACKEND")
-        .env_remove("LOCALRASTER_GPU_STARTUP_FAILURE")
-        .env_remove("LOCALRASTER_CONTROL_PORT")
-        .output()
-        .unwrap();
+    let home = crate::test_temp::temp_dir().join("home");
+    let output = crate::finish(crate::localraster(&home).env("LOCALRASTER_CONFIG_DIR", dir));
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(!output.status.success(), "a desktop cannot open without a display");
     assert!(error.contains("WAYLAND_DISPLAY") && error.contains("DISPLAY"), "expected a display error, got: {error}");

@@ -1,5 +1,6 @@
 //! One background check at startup and a non-modal window for release information.
 
+use craft_update::updater::{Action, Updater};
 use localraster_engine::updates_cmds::Status;
 use serde_json::Value;
 
@@ -9,16 +10,17 @@ pub(crate) struct Runtime {
     startup_checked: bool,
     notified_version: Option<String>,
     /// The startup prompt and the self-update behind it (desktop).
-    updater: craft_update::updater::Updater,
+    /// `None` in an app nobody installed: a test, an example (see [`crate::Services::updater`]).
+    updater: Option<Updater>,
 }
 
-impl Default for Runtime {
-    fn default() -> Self {
-        Self {
-            startup_checked: false,
-            notified_version: None,
-            updater: craft_update::updater::Updater::new(&crate::UPDATE_APP, localraster_engine::build_info::VERSION),
-        }
+impl Runtime {
+    pub(crate) fn new(updater: Option<Updater>) -> Self {
+        Self { startup_checked: false, notified_version: None, updater }
+    }
+
+    fn prompt_open(&self) -> bool {
+        self.updater.as_ref().is_some_and(Updater::prompt_open)
     }
 }
 
@@ -60,7 +62,9 @@ pub(crate) fn tick(app: &mut LocalRasterApp, ctx: &egui::Context) {
     {
         app.updates_rt.notified_version = Some(release.version.clone());
         app.ui.updates_open = true;
-        app.updates_rt.updater.offer(release_of(release));
+        if let Some(updater) = app.updates_rt.updater.as_mut() {
+            updater.offer(release_of(release));
+        }
     }
     if app.session.updates.check.is_none() {
         return;
@@ -78,26 +82,27 @@ pub(crate) fn tick(app: &mut LocalRasterApp, ctx: &egui::Context) {
 
 pub(crate) fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
     let mut download: Option<String> = None;
-    {
-        let was_open = app.updates_rt.updater.prompt_open();
-        app.updates_rt.updater.tick(ctx);
+    if let Some(mut updater) = app.updates_rt.updater.take() {
+        let was_open = updater.prompt_open();
+        updater.tick(ctx);
         // The restart helper is scheduled before the app closes, so no update starts over unsaved work.
         let clean = !app.has_unsaved_work();
-        match app.updates_rt.updater.show_if(ctx, clean) {
-            craft_update::updater::Action::None => {}
-            craft_update::updater::Action::OpenUrl(url) => download = Some(url),
+        match updater.show_if(ctx, clean) {
+            Action::None => {}
+            Action::OpenUrl(url) => download = Some(url),
             // The guarded close path asks about unsaved work and waits for saves; the restart helper
             // relaunches once the process exits.
-            craft_update::updater::Action::Close => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Action::Close => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
         }
-        if was_open && !app.updates_rt.updater.prompt_open() {
+        if was_open && !updater.prompt_open() {
             app.ui.updates_open = false;
         }
+        app.updates_rt.updater = Some(updater);
     }
     if let Some(url) = download {
         crate::links::open(app, ctx, &url);
     }
-    if app.updates_rt.updater.prompt_open() {
+    if app.updates_rt.prompt_open() {
         return;
     }
     if app.ui.updates_open {
@@ -147,6 +152,7 @@ mod tests {
                     *tx.lock().unwrap() = Some(sender);
                     Ok(receiver)
                 })),
+                updater: Some(Updater::new(&crate::UPDATE_APP, "0.0.1").with_paths(Paths::under(&crate::test_temp::temp_dir()))),
                 ..Default::default()
             },
         );
@@ -250,14 +256,14 @@ mod tests {
             .send(Ok(Some(Release { version: "99.0.0".into(), url: "https://github.com/Styx-Studios/Local-Raster/releases/tag/v99.0.0".into() })))
             .unwrap();
         at(&mut app, &ctx, 1.0);
-        assert!(app.updates_rt.updater.prompt_open(), "startup prompt initialized on available release");
+        assert!(app.updates_rt.prompt_open(), "startup prompt initialized on available release");
 
         // Rendering show() renders the prompt modal
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             show(&mut app, ui.ctx());
         });
         output.textures_delta.clear();
-        assert!(app.updates_rt.updater.prompt_open());
+        assert!(app.updates_rt.prompt_open());
     }
 
     #[test]

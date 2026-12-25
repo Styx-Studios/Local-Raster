@@ -209,7 +209,7 @@ fn changing_language_resets_the_loader_once_and_reorders_scripts() {
 fn fake_dir() -> PathBuf {
     let mut g = DIR.lock().unwrap();
     g.get_or_insert_with(|| {
-        let dir = std::env::temp_dir().join(format!("localraster-cjk-{}", std::process::id()));
+        let dir = crate::test_temp::temp_dir().join(format!("localraster-cjk-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("font.ttf"), include_bytes!("../../../../../assets/fonts/Inter-Regular.ttf")).unwrap();
         std::fs::write(dir.join("empty.ttf"), b"").unwrap();
@@ -870,7 +870,7 @@ fn hant_system_file() -> Option<PathBuf> {
     static FILE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     let face = craft_fonts::CRAFT_FONTS.iter().find(|f| f.family == "Noto Sans CJK SC" && !f.bytes.is_empty())?;
     FILE.get_or_init(|| {
-        let path = std::env::temp_dir().join(format!("localraster-hant-{}.otf", std::process::id()));
+        let path = crate::test_temp::temp_dir().join(format!("localraster-hant-{}.otf", std::process::id()));
         std::fs::write(&path, face.bytes).ok().map(|()| path)
     })
     .clone()

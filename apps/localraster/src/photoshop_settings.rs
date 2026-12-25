@@ -104,7 +104,7 @@ mod tests {
 
     /// A fresh scratch directory per test (removed first, so a rerun starts clean).
     fn temp_root(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("localraster-photoshop-settings-{name}-{}", std::process::id()));
+        let d = crate::test_temp::temp_dir().join(format!("localraster-photoshop-settings-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d

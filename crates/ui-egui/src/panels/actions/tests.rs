@@ -502,7 +502,7 @@ fn disk_app(answers: Vec<Option<crate::file_dialog::FileDialogAnswer>>) -> Local
 /// changed on disk.
 fn record_save_on_a_play_on_b(ext: &str, layered: bool) -> (Value, bool, bool) {
     use crate::file_dialog::FileDialogAnswer::SaveTo;
-    let dir = std::env::temp_dir().join(format!("localraster-rec-save-{ext}-{layered}-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-rec-save-{ext}-{layered}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = |n: &str| dir.join(format!("{n}.{ext}")).to_string_lossy().into_owned();
     let (a, b) = (path("a"), path("b"));
@@ -559,7 +559,7 @@ fn recorded_save_never_flattens_layers_over_a_flat_file() {
 fn play_imported_save_as(dest: &str) -> (Value, bool, Vec<String>) {
     use localraster_psd::atn::{AtnAction, AtnEvent, AtnFile, AtnItem};
     use localraster_psd::descriptor::{Descriptor, UnicodeString, Value as D};
-    let dir = std::env::temp_dir().join(format!("localraster-atn-save-as-{}-{}", dest.len(), std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-atn-save-as-{}-{}", dest.len(), std::process::id()));
     let out = dir.join("out");
     std::fs::create_dir_all(&out).unwrap();
     let src = dir.join("src.psd").to_string_lossy().into_owned();

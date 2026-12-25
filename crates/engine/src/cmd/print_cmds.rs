@@ -950,6 +950,8 @@ fn do_print(s: &mut Session, p: &Value, cmd: &str) -> Result<Value> {
     let worker_params = params.clone();
     let command = cmd.to_string();
     let spooler = s.print_spooler.clone();
+    let named_server = p.get("printServer").and_then(Value::as_str).is_some_and(|v| !v.is_empty());
+    let stand_ins = s.printer_source.is_some() && spooler.is_none() && !named_server;
     if send && !dry {
         // Session::execute remains synchronous; the desktop's Session::start snapshots here
         // and runs PDF composition and the potentially slow driver on a worker.
@@ -959,7 +961,7 @@ fn do_print(s: &mut Session, p: &Value, cmd: &str) -> Result<Value> {
             false,
             move |ctx| {
                 ctx.progress(0.0, "Print");
-                render_and_spool(&doc, &worker_params, &command, spooler.as_ref())
+                render_and_spool(&doc, &worker_params, &command, spooler.as_ref(), stand_ins)
             },
             move |s, result| {
                 remember_print(s, &params);
@@ -977,7 +979,7 @@ fn do_print(s: &mut Session, p: &Value, cmd: &str) -> Result<Value> {
             },
         );
     }
-    let result = render_and_spool(&doc, p, cmd, spooler.as_ref())?;
+    let result = render_and_spool(&doc, p, cmd, spooler.as_ref(), stand_ins)?;
     remember_print(s, p);
     crate::automate_cmds::fire_event(s, "print");
     Ok(result)
@@ -1023,7 +1025,7 @@ fn driver_printable(p: &Value) -> Option<Value> {
     Some(json!([pg.printable.0, pg.printable.1, pg.printable.2, pg.printable.3]))
 }
 
-fn render_and_spool(doc: &Document, p: &Value, cmd: &str, spooler: Option<&Spooler>) -> Result<Value> {
+fn render_and_spool(doc: &Document, p: &Value, cmd: &str, spooler: Option<&Spooler>, stand_ins: bool) -> Result<Value> {
     let fit = p.get("scaleToFit").and_then(Value::as_bool).unwrap_or(false);
     let driver = (fit && native_route(p, spooler)).then(|| with_driver_printable(p));
     let p = driver.as_ref().unwrap_or(p);
@@ -1046,7 +1048,7 @@ fn render_and_spool(doc: &Document, p: &Value, cmd: &str, spooler: Option<&Spool
     let handling = p.get("colorHandling").and_then(Value::as_str).unwrap_or("printerManages");
     let native = native_route(p, spooler);
     if native && native_rgb_compatible(&page, handling) {
-        require_printing_enabled()?;
+        require_printing_enabled(stand_ins)?;
         let printed = print_windows(&page, p, &doc.name, copies)?;
         return Ok(json!({
             "pdf": Value::Null, "paper": [pw, ph], "imageRect": [x, y, w, h], "emulsionDown": emulsion_down, "bleed": marks.bleed / 72.0, "scale": scale * 100.0,
@@ -1079,7 +1081,7 @@ fn render_and_spool(doc: &Document, p: &Value, cmd: &str, spooler: Option<&Spool
     let mut spool = Value::Null;
     let mut backend = Value::Null;
     if send && !dry {
-        require_printing_enabled()?;
+        require_printing_enabled(stand_ins)?;
         let print_job = PrintJob {
             printer: job.printer.clone(),
             copies,
@@ -1360,7 +1362,12 @@ pub fn printing_disabled() -> bool {
     PRINTING_DISABLED.load(std::sync::atomic::Ordering::Relaxed) || crate::legacy_env::var_os("LOCALRASTER_NO_PRINT").is_some_and(|v| !v.is_empty() && v != "0")
 }
 
-fn require_printing_enabled() -> Result<()> {
+/// `stand_ins`: the session was given its printers ([`PrinterSource`]) and no way to print to them; the system's printer
+/// of the same name, or its default, is not one of them.
+fn require_printing_enabled(stand_ins: bool) -> Result<()> {
+    if stand_ins {
+        return Err(other("this session has stand-in printers, which take no job; use dryRun: true"));
+    }
     if printing_disabled() {
         Err(other("printing is disabled in this process (localraster_engine::print_cmds::disable_printing or LOCALRASTER_NO_PRINT); use dryRun: true"))
     } else {

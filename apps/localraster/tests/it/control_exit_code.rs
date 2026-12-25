@@ -25,41 +25,9 @@ fn run_localraster(args: &[&str]) -> Run {
 fn run_with(args: &[&str], vars: &[(&str, &str)]) -> Run {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("localraster-control-exit-{}-{n}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let mut child = std::process::Command::new(crate::binary())
-        .args(args)
-        .env("LOCALRASTER_CONFIG_DIR", &dir)
-        // Isolate from the host environment so the test is reproducible.
-        .env_remove("LOCALRASTER_CONTROL_PORT")
-        .env_remove("LOCALRASTER_CONTROL_TOKEN")
-        .env_remove("LOCALRASTER_CONTROL_TOKEN_FILE")
-        .env_remove("LOCALRASTER_AUTOMATION_READ_ROOT")
-        .env_remove("LOCALRASTER_AUTOMATION_WRITE_ROOT")
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .env_remove("WAYLAND_SOCKET")
-        .envs(vars.iter().copied())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("failed to run localraster binary");
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    let timed_out = loop {
-        if child.try_wait().unwrap().is_some() {
-            break false;
-        }
-        if std::time::Instant::now() >= deadline {
-            child.kill().unwrap();
-            break true;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    };
-    let output = child.wait_with_output().unwrap();
-    let gpu_started = dir.join("gpu-starting.json").exists();
-    std::fs::remove_dir_all(&dir).ok();
-    assert!(!timed_out, "Local Raster did not exit: {}", String::from_utf8_lossy(&output.stderr));
-    assert!(!gpu_started, "control setup errors must exit before GPU startup");
+    let home = crate::test_temp::temp_dir().join(n.to_string());
+    let output = crate::finish(crate::localraster(&home).args(args).envs(vars.iter().copied()));
+    assert!(!home.join("settings").join("gpu-starting.json").exists(), "control setup errors must exit before GPU startup");
     Run { status: output.status, stderr: String::from_utf8_lossy(&output.stderr).into_owned() }
 }
 
@@ -84,7 +52,7 @@ fn invalid_control_token_exits_with_status_2() {
 fn both_token_and_token_file_exits_with_status_2() {
     // The command line rejects a supplied token together with a token file (#7071), before
     // `server_token` would.
-    let dir = std::env::temp_dir().join(format!("localraster-token-file-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-token-file-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let token_file = dir.join("token.txt");
     std::fs::write(&token_file, VALID_TOKEN).unwrap();
@@ -116,7 +84,7 @@ fn missing_automation_write_root_exits_with_status_2() {
 /// leaves no token file behind that nothing serves.
 #[test]
 fn a_bad_automation_root_leaves_no_generated_token_file() {
-    let home = std::env::temp_dir().join(format!("localraster-control-home-{}", std::process::id()));
+    let home = crate::test_temp::temp_dir().join(format!("localraster-control-home-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let home_str = home.to_str().unwrap();

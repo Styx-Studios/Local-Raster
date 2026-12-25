@@ -221,7 +221,7 @@ mod tests {
 
     /// A throwaway icon tree: `files` are (path under the base, contents).
     fn tree(tag: &str, files: &[(&str, &str)]) -> PathBuf {
-        let base = std::env::temp_dir().join(format!("localraster-icons-{tag}-{}", std::process::id()));
+        let base = crate::test_temp::temp_dir().join(format!("localraster-icons-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         for (path, text) in files {
             let p = base.join(path);

@@ -309,7 +309,7 @@ mod tests {
 
     #[test]
     fn the_csv_gets_one_header_and_every_strokes_frames() {
-        let dir = std::env::temp_dir().join(format!("localraster-stroke-trace-{}", std::process::id()));
+        let dir = crate::test_temp::temp_dir().join(format!("localraster-stroke-trace-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("trace.csv");
         let _ = std::fs::remove_file(&path);

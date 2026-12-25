@@ -34,6 +34,10 @@ pub use thumbs::surface_fingerprint;
 impl LocalRasterApp {
     pub fn new(mut session: Session, mut services: Services) -> Self {
         session.updates.check = services.check_updates.take();
+        if !services.system_printers && session.printer_source.is_none() {
+            session.printer_source = Some(std::sync::Arc::new(Vec::new));
+        }
+        let updates_rt = updates_ui::Runtime::new(services.updater.take());
         let mut app = Self {
             session,
             ui: UiState::default(),
@@ -182,7 +186,7 @@ impl LocalRasterApp {
             render_path: Default::default(),
             slow_frames: Default::default(),
             prefs_rt: Default::default(),
-            updates_rt: Default::default(),
+            updates_rt,
             discard: None,
             file_dialog: None,
             tiff_options: None,

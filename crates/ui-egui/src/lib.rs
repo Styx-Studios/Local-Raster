@@ -729,6 +729,12 @@ impl SyntheticTarget {
 }
 
 #[cfg(test)]
+mod test_temp;
+
+#[cfg(test)]
+mod system_tests;
+
+#[cfg(test)]
 mod lifecycle_tests;
 
 #[cfg(test)]

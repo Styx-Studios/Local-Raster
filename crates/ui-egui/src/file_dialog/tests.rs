@@ -235,7 +235,7 @@ fn menu_open_exr_parts_asks_for_a_file_then_shows_the_parts_dialog() {
     let (mut app, open, _) = app();
     let bytes = localraster_io::export(&app.session.active().unwrap().doc, "render.exr", &Default::default()).unwrap().bytes;
     let unique = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-    let dir = std::env::temp_dir().join(format!("localraster-menu-exr-parts-{}-{unique}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-menu-exr-parts-{}-{unique}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     let path = dir.join("render.exr");
     std::fs::write(&path, &bytes).unwrap();
@@ -271,7 +271,7 @@ fn menu_place_starts_transform_for_each_chosen_image() {
         let initial_history = app.session.active().unwrap().history.past_len();
         let linked_dir = (command == "file.placeLinked").then(|| {
             let unique = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-            let dir = std::env::temp_dir().join(format!("localraster-menu-place-{}-{unique}", std::process::id()));
+            let dir = crate::test_temp::temp_dir().join(format!("localraster-menu-place-{}-{unique}", std::process::id()));
             std::fs::create_dir(&dir).unwrap();
             dir
         });
@@ -638,7 +638,7 @@ fn a_save_writes_at_once_when_the_dialog_asked_about_the_file() {
 fn save_and_export_dialogs_start_beside_the_document() {
     let (mut app, open, _) = app();
     let ctx = egui::Context::default();
-    let dir = std::env::temp_dir().join("Local Raster projects").join("图像");
+    let dir = crate::test_temp::temp_dir().join("Local Raster projects").join("图像");
     let source = dir.join("original.psd");
     app.session.active_mut().unwrap().path = Some(source.to_string_lossy().into_owned());
     for command in ["file.saveAs", "file.export.exportAs", "file.export.saveForWebLegacy"] {
@@ -989,7 +989,7 @@ fn relink_to_file_picks_a_file_for_every_instance() {
     assert!(app.ui.status_error);
     assert_eq!(ids.map(|id| smart_source(&app, id)), before);
     // A file picked on disk links both instances to its path.
-    let dir = std::env::temp_dir().join(format!("pcraft-relink-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("pcraft-relink-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("art.png");
     std::fs::write(&path, &png).unwrap();
@@ -1025,7 +1025,7 @@ fn export_contents_suggests_the_contents_file_name() {
 fn convert_to_linked_asks_where_to_write_the_contents() {
     let (mut app, open, _, ids) = smart_app();
     let ctx = egui::Context::default();
-    let dir = std::env::temp_dir().join(format!("pcraft-convert-linked-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("pcraft-convert-linked-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("linked.pcraft").to_string_lossy().into_owned();
     menus::invoke(&mut app, &ctx, "layer.smartObjects.convertToLinked", json!({})).unwrap();
@@ -1082,7 +1082,7 @@ fn quick_export_selected_layers_writes_separate_pngs_with_one_prompt() {
 /// own file (a document opened from photo.png), and keeps writing beside a PSD without a prompt.
 #[test]
 fn same_folder_quick_export_asks_before_replacing_the_documents_own_file() {
-    let dir = std::env::temp_dir().join(format!("localraster-quick-own-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-quick-own-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let own = dir.join("photo.png").to_string_lossy().into_owned();
@@ -1114,7 +1114,7 @@ fn same_folder_quick_export_asks_before_replacing_the_documents_own_file() {
 /// asks for a name), and a notice says so. Documents bound to other files are left alone.
 #[test]
 fn saving_over_the_file_of_another_open_document_detaches_it() {
-    let dir = std::env::temp_dir().join(format!("localraster-save-over-tab-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-save-over-tab-{}", std::process::id()));
     let (a, d) = (dir.join("a.psd").to_string_lossy().into_owned(), dir.join("d.psd").to_string_lossy().into_owned());
     let (mut app, open, written) = app();
     let saved_as = |app: &mut LocalRasterApp, path: &str| {
@@ -1287,7 +1287,7 @@ fn save_as_openraster_of_what_it_cannot_hold_is_a_copy() {
 fn render_video_menu_asks_for_directory_and_writes_frames_only_after_confirmation() {
     let (mut app, open, _) = app();
     let ctx = egui::Context::default();
-    let dir = std::env::temp_dir().join(format!(
+    let dir = crate::test_temp::temp_dir().join(format!(
         "pc-render-video-ui-{}-{}",
         std::process::id(),
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()

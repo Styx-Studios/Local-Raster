@@ -184,7 +184,7 @@ fn alt_reset_restores_schema_defaults_not_remembered() {
 /// with the chosen file; Cancel in the picker applies nothing; a map already given runs at once.
 #[test]
 fn displace_asks_for_its_map_after_ok() {
-    let dir = std::env::temp_dir().join(format!("localraster-displace-map-{}", std::process::id()));
+    let dir = crate::test_temp::temp_dir().join(format!("localraster-displace-map-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let map = dir.join("map.png");
     let mut m = localraster_engine::Session::new();

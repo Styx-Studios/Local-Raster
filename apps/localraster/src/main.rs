@@ -146,7 +146,9 @@ fn control_port_for(cli: Option<u16>, prefs: &localraster_engine::prefs::Integra
 /// `centered`, Windows cascades each new window from the top-left corner, so it opened at a
 /// different offset every launch (#419). A later launch restores the saved position instead
 /// (`main` turns `centered` off, #4826). Wayland compositors place windows themselves.
-fn native_options(custom_titlebar: bool) -> eframe::NativeOptions {
+///
+/// `config_dir`: the settings folder, where the window and the panels are kept.
+fn native_options(custom_titlebar: bool, config_dir: Option<&std::path::Path>) -> eframe::NativeOptions {
     let viewport = egui::ViewportBuilder::default().with_icon(app_icon::viewport_icon(std::env::current_exe().ok().as_deref()));
     eframe::NativeOptions {
         viewport: viewport
@@ -165,7 +167,7 @@ fn native_options(custom_titlebar: bool) -> eframe::NativeOptions {
         system_font_fallback: false,
         // eframe saves native window geometry and egui panel/window sizes on exit.
         // Keep that state beside preferences, including config overrides and portable mode.
-        persistence_path: services::config_dir().map(|dir| dir.join("ui.ron")),
+        persistence_path: config_dir.map(|dir| dir.join("ui.ron")),
         window_builder: Some(Box::new(restored_window)),
         ..Default::default()
     }
@@ -431,7 +433,7 @@ fn main() -> eframe::Result {
     // Brush presets load in the background; the app attaches them when they arrive.
     let presets = services::presets_dir().map(localraster_engine::preset_store::open_dir_async);
     let custom_titlebar = custom_titlebar(services::prefs_file().as_deref());
-    let mut options = native_options(custom_titlebar);
+    let mut options = native_options(custom_titlebar, services::config_dir().as_deref());
     // winit picks Wayland whenever `WAYLAND_DISPLAY` is set; open on X11 when that was chosen.
     #[cfg(target_os = "linux")]
     if session == linux_libs::DisplaySession::X11 {
@@ -500,7 +502,10 @@ fn main() -> eframe::Result {
         Box::new(move |cc| {
             created_in_callback.store(true, std::sync::atomic::Ordering::Relaxed);
             let automation = control.as_ref().map(|(_, _, workspace)| workspace.clone());
-            let mut services = services::native(automation);
+            let folders = services::Folders { config: services::config_dir(), recovery: services::recovery_dir() };
+            let mut services = services::native(automation, folders);
+            services.updater =
+                Some(craft_update::updater::Updater::new(&localraster_ui_egui::UPDATE_APP, localraster_engine::build_info::VERSION));
             services.preset_store = presets;
             #[cfg(target_os = "linux")]
             let display = tablet::DisplayKind::of(cc);
@@ -764,12 +769,17 @@ pub(crate) fn no_child_spawns() -> std::sync::RwLockWriteGuard<'static, ()> {
 }
 
 #[cfg(test)]
+#[path = "../../../crates/ui-egui/src/test_temp.rs"]
+mod test_temp;
+
+#[cfg(test)]
 mod tests {
     #[test]
     fn window_and_panel_geometry_survive_a_restart() {
-        let options = super::native_options(super::CUSTOM_TITLEBAR);
+        let settings = std::path::Path::new("settings");
+        let options = super::native_options(super::CUSTOM_TITLEBAR, Some(settings));
         assert!(options.persist_window);
-        assert_eq!(options.persistence_path, super::services::config_dir().map(|dir| dir.join("ui.ron")));
+        assert_eq!(options.persistence_path, Some(settings.join("ui.ron")));
 
         #[derive(Default)]
         struct Storage(std::collections::BTreeMap<String, String>);
@@ -896,7 +906,7 @@ mod tests {
 
     #[test]
     fn the_window_opens_centred_at_its_default_size() {
-        let o = super::native_options(super::CUSTOM_TITLEBAR);
+        let o = super::native_options(super::CUSTOM_TITLEBAR, None);
         assert!(o.centered, "#419: centred, not cascaded from the top-left corner");
         assert_eq!(o.viewport.inner_size, Some(egui::vec2(1440.0, 900.0)));
         // eframe shrinks the start size to the monitor, so the centred position is on-screen.
@@ -905,31 +915,31 @@ mod tests {
 
     #[test]
     fn a_window_saved_while_minimized_reopens_at_the_minimum_size() {
-        let hook = super::native_options(super::CUSTOM_TITLEBAR).window_builder.expect("a window builder hook");
+        let hook = super::native_options(super::CUSTOM_TITLEBAR, None).window_builder.expect("a window builder hook");
         // Saved minimized on Windows, then centred on a 1920 × 1080 monitor by eframe.
-        let saved = super::native_options(super::CUSTOM_TITLEBAR).viewport.with_inner_size([160.0, 64.0]).with_position([880.0, 508.0]);
+        let saved = super::native_options(super::CUSTOM_TITLEBAR, None).viewport.with_inner_size([160.0, 64.0]).with_position([880.0, 508.0]);
         let opened = hook(saved);
         assert_eq!(opened.inner_size, Some(egui::vec2(760.0, 480.0)));
         assert_eq!(opened.position, Some(egui::pos2(580.0, 300.0)), "still centred");
         // Too narrow only: only the width grows.
-        let opened = super::at_least_min_size(super::native_options(false).viewport.with_inner_size([500.0, 900.0]));
+        let opened = super::at_least_min_size(super::native_options(false, None).viewport.with_inner_size([500.0, 900.0]));
         assert_eq!(opened.inner_size, Some(egui::vec2(760.0, 900.0)));
         // A window at or above the minimum, or with no size, is left alone.
         for size in [[760.0, 480.0], [1100.0, 760.0]] {
-            let builder = super::native_options(false).viewport.with_inner_size(size).with_position([10.0, 20.0]);
+            let builder = super::native_options(false, None).viewport.with_inner_size(size).with_position([10.0, 20.0]);
             let opened = super::at_least_min_size(builder);
             assert_eq!((opened.inner_size, opened.position), (Some(egui::Vec2::from(size)), Some(egui::pos2(10.0, 20.0))));
         }
-        let mut builder = super::native_options(false).viewport;
+        let mut builder = super::native_options(false, None).viewport;
         builder.inner_size = None;
         assert_eq!(super::at_least_min_size(builder).inner_size, None);
     }
 
     #[test]
     fn a_window_saved_in_full_screen_reopens_maximized_not_full_screen() {
-        let hook = super::native_options(super::CUSTOM_TITLEBAR).window_builder.expect("a window builder hook");
+        let hook = super::native_options(super::CUSTOM_TITLEBAR, None).window_builder.expect("a window builder hook");
         // What eframe restores from a ui.ron saved in a full-screen mode on Windows.
-        let saved = super::native_options(super::CUSTOM_TITLEBAR)
+        let saved = super::native_options(super::CUSTOM_TITLEBAR, None)
             .viewport
             .with_inner_size([2560.0, 1392.0])
             .with_position([0.0, 0.0])
@@ -945,7 +955,7 @@ mod tests {
     fn the_system_title_bar_preference_keeps_the_window_decorations() {
         // #1271, #1316: Preferences › Interface › System Title Bar gives the window back its
         // system decorations on Windows and Linux; macOS always has them.
-        let dir = std::env::temp_dir().join(format!("pc-titlebar-{}", std::process::id()));
+        let dir = crate::test_temp::temp_dir().join(format!("pc-titlebar-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("prefs.json");
         assert_eq!(super::custom_titlebar(None), super::CUSTOM_TITLEBAR, "no preferences file: the default");
@@ -953,11 +963,11 @@ mod tests {
         assert_eq!(super::custom_titlebar(Some(&file)), super::CUSTOM_TITLEBAR, "an unreadable file: the default");
         std::fs::write(&file, r#"{"interface":{"systemTitleBar":true}}"#).unwrap();
         assert!(!super::custom_titlebar(Some(&file)));
-        assert_eq!(super::native_options(false).viewport.decorations, Some(true));
+        assert_eq!(super::native_options(false, None).viewport.decorations, Some(true));
         std::fs::write(&file, r#"{"interface":{"systemTitleBar":false}}"#).unwrap();
         assert_eq!(super::custom_titlebar(Some(&file)), super::CUSTOM_TITLEBAR);
         if super::CUSTOM_TITLEBAR {
-            assert_eq!(super::native_options(true).viewport.decorations, Some(false));
+            assert_eq!(super::native_options(true, None).viewport.decorations, Some(false));
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -994,7 +1004,7 @@ mod tests {
 
     #[test]
     fn integrations_fall_back_to_the_defaults_without_a_readable_file() {
-        let dir = std::env::temp_dir().join(format!("pc-integrations-{}", std::process::id()));
+        let dir = crate::test_temp::temp_dir().join(format!("pc-integrations-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("prefs.json");
         let default = localraster_engine::prefs::Integrations::default();
@@ -1013,7 +1023,7 @@ mod tests {
     /// a bad value elsewhere, or in the port, must not turn Allow Agent Control back on.
     #[test]
     fn a_bad_value_elsewhere_keeps_agent_control_off() {
-        let dir = std::env::temp_dir().join(format!("pc-integrations-lenient-{}", std::process::id()));
+        let dir = crate::test_temp::temp_dir().join(format!("pc-integrations-lenient-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("prefs.json");
         // What the Preferences dialog shows for the same file.

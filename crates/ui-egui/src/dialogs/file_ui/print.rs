@@ -138,6 +138,12 @@ pub(super) fn take_turned_page(f: &mut Map<String, Value>, r: &Value) {
 /// Takes the paper from the printer's driver settings (Windows), as Photoshop does.
 pub(super) fn driver_page(f: &mut Map<String, Value>) -> bool {
     let printer = s(f, "printer", "");
+    if printer.is_empty() {
+        // No printer was listed: there is no driver to ask.
+        f.remove("printable");
+        f.insert("__pageError".into(), json!("no printer is set up"));
+        return true;
+    }
     let settings = f.get("printerSettings").and_then(Value::as_str).and_then(|h| craft_print::rgb::DevMode::from_hex(h).ok());
     // Off the UI thread, where a printer DC can fail with 995 (`try_with_spooler_off_thread`).
     match localraster_engine::print_cmds::try_with_spooler_off_thread(|| craft_print::rgb::page(&printer, settings.as_ref())) {
