@@ -3,6 +3,7 @@
 use egui::{Align, Align2, Color32, Layout, RichText, Vec2};
 
 use crate::app::App;
+use crate::card_keys::{offer_card, result_card, with_keys};
 use crate::release::Release;
 use crate::updater::Status;
 
@@ -65,7 +66,8 @@ impl StartupPrompt {
 
     /// Renders the prompt on the given egui context. The offer is a modal card, and steps aside
     /// ([`StartupPromptResponse::Later`]) when the user closes the app's window: what the app asks
-    /// then must not be born under it. While an update installs or waits nothing is asked, so the
+    /// then must not be born under it. The keyboard is the card's alone while it is the top modal: from
+    /// the pass after the first it is drawn in, no key pressed, text or paste reaches the app. While an update installs or waits nothing is asked, so the
     /// prompt is a strip in the corner and the app stays usable.
     pub fn show(&mut self, ctx: &egui::Context) -> StartupPromptResponse {
         if !self.open {
@@ -187,8 +189,8 @@ impl StartupPrompt {
         };
 
         // A click outside the card is no answer: the backdrop's response is left alone.
-        let card = modal_card(egui::Id::unique("craft_update.startup_prompt"), &pal).show(ctx, content);
-        if card.is_top_modal && take_escape(ctx) {
+        let escaped = with_keys(ctx, offer_card(), || modal_card(offer_card(), &pal).show(ctx, content).is_top_modal && take_escape(ctx));
+        if escaped {
             response = StartupPromptResponse::Later;
         }
 
@@ -246,19 +248,7 @@ impl StartupPrompt {
                                 if call_off.clicked() {
                                     response = StartupPromptResponse::Later;
                                 }
-                                let (rect, close) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::click());
-                                close.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, close_label));
-                                let color = if close.hovered() { pal.text_primary } else { pal.text_muted };
-                                // Keyboard focus: the buttons' 2 px ring, as the card's "What's new" link.
-                                if close.has_focus() {
-                                    let ring = egui::Stroke::new(2.0, pal.text_primary);
-                                    ui.painter().rect_stroke(rect.expand(2.0), egui::CornerRadius::ZERO, ring, egui::StrokeKind::Outside);
-                                }
-                                let (center, reach) = (rect.center(), 4.5);
-                                let stroke = egui::Stroke::new(1.5, color);
-                                ui.painter().line_segment([center + Vec2::new(-reach, -reach), center + Vec2::new(reach, reach)], stroke);
-                                ui.painter().line_segment([center + Vec2::new(-reach, reach), center + Vec2::new(reach, -reach)], stroke);
-                                if close.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                if close_button(ui, &pal, close_label) {
                                     response = StartupPromptResponse::Later;
                                 }
                             });
@@ -308,7 +298,7 @@ impl Palette {
 }
 
 /// The dimmed window and the card on it. A modal: pointer, keyboard focus and screen readers' focus
-/// stay out of the app behind.
+/// stay out of the app behind (and the keys themselves: [`crate::card_keys`]).
 fn modal_card(id: egui::Id, pal: &Palette) -> egui::Modal {
     egui::Modal::new(id).backdrop_color(Color32::from_black_alpha(150)).frame(
         egui::Frame::new()
@@ -323,7 +313,7 @@ fn modal_card(id: egui::Id, pal: &Palette) -> egui::Modal {
 /// request, so it doesn't matter whether the app handles the close before or after it draws the
 /// card; but for that pass only: an app that discards it, or draws no card in it, never shows it
 /// to the card, and calls [`crate::updater::Updater::dismiss_offer`] itself.
-fn window_closing(ctx: &egui::Context) -> bool {
+pub(crate) fn window_closing(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.viewport().close_requested())
 }
 
@@ -394,20 +384,27 @@ fn card_header(ui: &mut egui::Ui, app: &App, pal: &Palette, pill: Option<&str>, 
         });
 
         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-            // Two strokes, not a "✕" glyph: none of the bundled faces has U+2715.
-            let (rect, close) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::click());
-            close.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close"));
-            let color = if close.hovered() { text_primary } else { text_muted };
-            let (center, reach) = (rect.center(), 4.5);
-            let stroke = egui::Stroke::new(1.5, color);
-            ui.painter().line_segment([center + Vec2::new(-reach, -reach), center + Vec2::new(reach, reach)], stroke);
-            ui.painter().line_segment([center + Vec2::new(-reach, reach), center + Vec2::new(reach, -reach)], stroke);
-            if close.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                closed = true;
-            }
+            closed = close_button(ui, pal, "Close");
         });
     });
     closed
+}
+
+/// The X of the cards and of the strip, which a screen reader calls `label`. True when it was clicked.
+fn close_button(ui: &mut egui::Ui, pal: &Palette, label: &str) -> bool {
+    let (rect, close) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::click());
+    close.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    // Keyboard focus: the buttons' 2 px ring, as the card's "What's new" link.
+    if close.has_focus() {
+        let ring = egui::Stroke::new(2.0, pal.text_primary);
+        ui.painter().rect_stroke(rect.expand(2.0), egui::CornerRadius::ZERO, ring, egui::StrokeKind::Outside);
+    }
+    // Two strokes, not a "✕" glyph: none of the bundled faces has U+2715.
+    let (center, reach) = (rect.center(), 4.5);
+    let stroke = egui::Stroke::new(1.5, if close.hovered() { pal.text_primary } else { pal.text_muted });
+    ui.painter().line_segment([center + Vec2::new(-reach, -reach), center + Vec2::new(reach, reach)], stroke);
+    ui.painter().line_segment([center + Vec2::new(-reach, reach), center + Vec2::new(reach, -reach)], stroke);
+    close.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
 /// What the user chose in the result dialog of a manual update check.
@@ -442,7 +439,8 @@ impl CheckResultDialog {
     }
 
     /// Draws the modal card for `status` and returns what the user chose. [`Status::Idle`] draws
-    /// nothing and returns [`CheckResultResponse::None`].
+    /// nothing and returns [`CheckResultResponse::None`]. The keyboard is the card's alone, as with
+    /// [`StartupPrompt::show`].
     pub fn show(&self, ctx: &egui::Context, status: &Status) -> CheckResultResponse {
         if matches!(status, Status::Idle) {
             return CheckResultResponse::None;
@@ -454,7 +452,7 @@ impl CheckResultDialog {
 
         let pal = Palette::new(ctx, self.app);
         let Palette { border_color, text_primary, text_muted, fill, on_fill, .. } = pal;
-        let card = modal_card(egui::Id::unique("craft_update.check_result"), &pal).show(ctx, |ui| {
+        let content = |ui: &mut egui::Ui| {
             ui.set_width(card_width(ctx));
             style_card(ui, &pal);
             if card_header(ui, self.app, &pal, None, &format!("v{}", self.running_version)) {
@@ -512,8 +510,12 @@ impl CheckResultDialog {
                     }
                 });
             }
+        };
+        let closed = with_keys(ctx, result_card(), || {
+            let card = modal_card(result_card(), &pal).show(ctx, content);
+            card.backdrop_response.clicked() || (card.is_top_modal && take_escape(ctx))
         });
-        if card.backdrop_response.clicked() || (card.is_top_modal && take_escape(ctx)) {
+        if closed {
             response = CheckResultResponse::Close;
         }
         response
@@ -854,6 +856,41 @@ mod tests {
             rect_strokes(&out).iter().any(|(r, s)| r.contains(link) && s.width == 2.0 && s.color == Color32::from_rgb(245, 245, 248))
         });
         assert!(ringed, "tabbing to the link shows the focus ring");
+    }
+
+    /// The card's X shows the buttons' ring when tabbed to, in both cards and both themes, and nothing before.
+    #[test]
+    fn a_focused_x_shows_a_ring() {
+        // The X is 18 points a side, and the ring 2 points off it.
+        let ringed = |out: &FullOutput, ink: Color32| {
+            let square = |r: &Rect| (r.width() - 22.0).abs() < 1.0 && (r.height() - 22.0).abs() < 1.0;
+            rect_strokes(out).iter().any(|(r, s)| square(r) && s.width == 2.0 && s.color == ink)
+        };
+        let tab = Event::Key { key: Key::Tab, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
+        let themes = [(egui::ThemePreference::Dark, Color32::from_rgb(245, 245, 248)), (egui::ThemePreference::Light, Color32::from_rgb(20, 20, 25))];
+        for (theme, ink) in themes {
+            for offer in [true, false] {
+                let ctx = dark_context();
+                ctx.set_theme(theme);
+                // Painted in its final colours from the first frame, in either theme.
+                ctx.all_styles_mut(|style| style.animation_time = 0.0);
+                let (mut prompt, result) = (prompt_for(false), CheckResultDialog::new(&PHOTOCRAFT, "0.1.0"));
+                let mut draw = |events: Vec<Event>| {
+                    let mut output = ctx.run_ui(RawInput { screen_rect: Some(screen()), events, ..RawInput::default() }, |ui| {
+                        if offer {
+                            prompt.show(ui.ctx());
+                        } else {
+                            result.show(ui.ctx(), &Status::UpToDate);
+                        }
+                    });
+                    output.textures_delta.clear();
+                    output
+                };
+                draw(Vec::new());
+                assert!(!ringed(&draw(Vec::new()), ink), "a ring with no focus (offer: {offer}, {theme:?})");
+                assert!((0..8).any(|_| ringed(&draw(vec![tab.clone()]), ink)), "tabbing to the X shows no ring (offer: {offer}, {theme:?})");
+            }
+        }
     }
 
     #[test]
