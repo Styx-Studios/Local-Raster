@@ -96,7 +96,7 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
 
 #[cfg(test)]
 mod tests {
-    use egui::{Event, Key, Modifiers, vec2};
+    use egui::{Event, Key, vec2};
     use egui_kittest::Harness;
     use serde_json::json;
 
@@ -149,7 +149,7 @@ mod tests {
         h.run_steps(2);
         h.event(Event::Text("keyboard shortcuts".into()));
         h.run_steps(2);
-        h.event(Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+        h.key_press(Key::Enter);
         h.run_steps(3);
         assert_eq!(super::recent_ids(&ctx).len(), 1, "the command the palette ran is remembered");
         // Close its dialog, reopen the palette with an empty query and press Enter: the recent
@@ -166,7 +166,7 @@ mod tests {
         h.run_steps(2);
         crate::menus::invoke(h.state_mut(), &ctx, "edit.search", json!({})).unwrap();
         h.run_steps(2);
-        h.event(Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+        h.key_press(Key::Enter);
         h.run_steps(3);
         assert!(
             h.state().ui.dialogs.iter().any(|d| d.fields.get("__prefsui").and_then(|v| v.as_str()) == Some("shortcuts")),
@@ -227,7 +227,7 @@ mod tests {
             assert!(h.state().ui.palette_open, "Edit > Search opens the palette (with_doc={with_doc})");
             h.event(Event::Text("keyboard shortcuts".into()));
             h.run_steps(2);
-            h.event(Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+            h.key_press(Key::Enter);
             h.run_steps(3);
             let app = h.state();
             assert!(!app.ui.palette_open, "Enter closes the palette (with_doc={with_doc})");
@@ -239,7 +239,7 @@ mod tests {
                 .map(|d| d.id)
                 .unwrap_or_else(|| panic!("#536: the Keyboard Shortcuts dialog did not open (with_doc={with_doc})"));
             // The dialog keeps its own Enter: a second press is its OK and closes it.
-            h.event(Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+            h.key_press(Key::Enter);
             h.run_steps(3);
             assert!(h.state().ui.dialogs.iter().all(|d| d.id != dialog), "a second Enter closes the dialog as its OK (with_doc={with_doc})");
         }
