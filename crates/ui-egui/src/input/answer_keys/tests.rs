@@ -283,3 +283,41 @@ fn a_held_enter_still_breaks_lines_while_typing() {
     };
     assert_eq!([presses(false), presses(false), presses(true)], [1, 0, 1], "the press, a repeat, and a repeat while typing");
 }
+
+/// The same in a question with a field of several lines: the repeats are line breaks there, and answer nothing.
+#[test]
+fn a_held_enter_breaks_lines_in_the_field_of_a_question() {
+    let ctx = egui::Context::default();
+    let mut text = String::new();
+    let mut answers = 0;
+    let mut pass = |events: Vec<Event>, typing: bool| {
+        ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
+            begin_pass(ui.ctx(), false, ui.ctx().text_edit_focused());
+            let modal = egui::Id::unique("a question with a text");
+            let turn = asking(ui.ctx(), modal);
+            egui::Modal::new(modal).show(ui.ctx(), |ui| {
+                let field = ui.add(egui::TextEdit::multiline(&mut text).id(egui::Id::unique("several lines")));
+                if typing {
+                    field.request_focus();
+                } else {
+                    field.surrender_focus();
+                }
+            });
+            if turn == Turn::Ours && !typing && pressed(ui.ctx()) {
+                answers += 1;
+            }
+        })
+        .textures_delta
+        .clear();
+        (text.matches('\n').count(), answers)
+    };
+    let enter = |repeat| vec![Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat, modifiers: Modifiers::NONE }];
+    for _ in 0..3 {
+        pass(vec![], true);
+    }
+    assert_eq!(pass(enter(false), true), (1, 0));
+    assert_eq!(pass(enter(true), true), (2, 0), "the repeat of a held Enter is a line break");
+    assert_eq!(pass(enter(true), true), (3, 0));
+    pass(vec![], false);
+    assert_eq!(pass(enter(true), false), (3, 0), "with the focus gone it is nothing");
+}

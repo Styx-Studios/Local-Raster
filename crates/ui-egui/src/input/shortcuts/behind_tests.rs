@@ -441,3 +441,21 @@ fn keys_do_nothing_behind_the_result_of_a_check() {
     h.run_steps(2);
     assert_untouched(&h, Tool::RectMarquee, "keys from the window of a panel");
 }
+
+/// Enter held in the window of a floating panel: only its going down commits.
+#[test]
+fn a_held_enter_from_the_window_of_a_panel_commits_nothing() {
+    let mut h = harness();
+    h.state_mut().ui.tool = Tool::Remove;
+    h.state_mut().ui.tool_options.remove_after_each_stroke = false;
+    crate::retouch_ui::remove_pending_add(h.state_mut(), &[[30.0, 30.0, 1.0], [40.0, 30.0, 1.0]]);
+    let ctx = h.ctx.clone();
+    let enter = |h: &mut App, repeat| {
+        let event = Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat, modifiers: Modifiers::NONE };
+        handle_forwarded(h.state_mut(), &ctx, vec![event], Modifiers::NONE);
+    };
+    enter(&mut h, true);
+    assert_eq!(h.state().remove_pending.len(), 1, "the repeat of a held Enter");
+    enter(&mut h, false);
+    assert!(h.state().remove_pending.is_empty(), "Enter going down");
+}
