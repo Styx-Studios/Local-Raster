@@ -58,8 +58,8 @@ pub(crate) fn modal_drag_area_id() -> Id {
 }
 
 /// Restore window dragging over the title bar's empty gap after a modal has blocked the normal
-/// title-bar layer. The hit target stays limited to the same gap, so menus and caption controls
-/// remain owned by their widgets.
+/// title-bar layer. The hit target stays limited to the same gap: the menus wait for the modal,
+/// and the caption buttons have [`modal_caption_buttons`].
 pub(crate) fn modal_drag_overlay(ctx: &egui::Context) {
     let Some(area) = ctx.data(|d| d.get_temp::<Rect>(modal_drag_area_id())) else { return };
     if !area.is_positive() || egui::Popup::is_any_open(ctx) || !crate::dialogs::titlebar_drag_area_is_clear(ctx, area) {
@@ -244,6 +244,11 @@ fn caption_id(c: Caption) -> Id {
     Id::unique(("titlebar-caption", c as u8))
 }
 
+/// Where the caption buttons were drawn last, and in which pass.
+fn caption_bar_id() -> Id {
+    Id::unique("titlebar-caption-bar")
+}
+
 fn maximized(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.viewport().maximized.unwrap_or(false))
 }
@@ -257,6 +262,36 @@ fn toggle_maximize(ctx: &egui::Context) {
 /// hits the outermost one. Close runs File › Exit, which asks about unsaved documents first. On
 /// Linux the buttons drag the window too, as GTK's and KDE's do.
 pub fn caption_buttons(app: &mut LocalRasterApp, ui: &mut Ui, bar: Rect) {
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.ctx().data_mut(|d| d.insert_temp(caption_bar_id(), (pass, bar)));
+    buttons(app, ui, bar, false);
+}
+
+/// The caption buttons again, over the modal that covers the ones of the title bar: a dialog, a question or the progress of
+/// a job is the app's own, and the window is still minimized, maximized and closed as with the system's title bar. Close
+/// asks to leave as Alt+F4 does (`discard_ui::guard_window_close`). They show only under the pointer.
+pub(crate) fn modal_caption_buttons(app: &mut LocalRasterApp, ctx: &egui::Context) {
+    let Some((pass, bar)) = ctx.data(|d| d.get_temp::<(u64, Rect)>(caption_bar_id())) else { return };
+    // Not hidden since, with the rest of the title bar.
+    if pass != ctx.cumulative_pass_nr() || ctx.memory(|m| m.top_modal_layer()).is_none() || egui::Popup::is_any_open(ctx) {
+        return;
+    }
+    let content = ctx.content_rect();
+    let s = style(app, ctx);
+    let clear = layout(&s, bar, bar.left().max(content.left()), bar.right().min(content.right()))
+        .iter()
+        .all(|(_, r, _)| crate::dialogs::titlebar_drag_area_is_clear(ctx, *r));
+    if !clear {
+        return;
+    }
+    egui::Area::new(Id::unique("titlebar-modal-captions")).order(Order::Tooltip).fixed_pos(bar.min).movable(false).sense(Sense::hover()).show(ctx, |ui| {
+        ui.set_clip_rect(content);
+        buttons(app, ui, bar, true);
+    });
+}
+
+/// The buttons at the ends of `bar`; `over` a modal, with the title bar's own still drawn behind it.
+fn buttons(app: &mut LocalRasterApp, ui: &mut Ui, bar: Rect, over: bool) {
     let t = Tokens::get(ui.ctx());
     let s = style(app, ui.ctx());
     let max = maximized(ui.ctx());
@@ -264,12 +299,15 @@ pub fn caption_buttons(app: &mut LocalRasterApp, ui: &mut Ui, bar: Rect) {
     let windows = s.family == CaptionFamily::Windows;
     let mut clicked = None;
     for (c, r, centre) in layout(&s, bar, bar.left().max(content.left()), bar.right().min(content.right())) {
-        let resp = ui.interact(r, caption_id(c), if windows { Sense::click() } else { Sense::click_and_drag() });
+        let id = if over { caption_id(c).with("over") } else { caption_id(c) };
+        let resp = ui.interact(r, id, if windows { Sense::click() } else { Sense::click_and_drag() });
         if resp.drag_started_by(PointerButton::Primary) {
             start_os_move(ui.ctx());
         }
         let pressed = resp.is_pointer_button_down_on() && resp.hovered();
-        if windows {
+        if over && !resp.hovered() && !resp.is_pointer_button_down_on() {
+            // The one behind shows.
+        } else if windows {
             let close = c == Caption::Close;
             let fill = match (resp.is_pointer_button_down_on(), resp.hovered()) {
                 (true, _) if close => t.caption_close.gamma_multiply(0.8),
@@ -360,7 +398,7 @@ fn paint_round(ui: &Ui, t: &Tokens, s: &CaptionStyle, c: Caption, maximized: boo
             rest
         };
         // libadwaita eases the disc over 0.2 s.
-        let a = ui.ctx().animate_value_with_time(caption_id(c).with("disc"), target, 0.2);
+        let a = ui.ctx().animate_value_with_time(caption_id(c).with(("disc", ui.layer_id())), target, 0.2);
         (t.icon.gamma_multiply(a), t.icon)
     };
     let p = ui.painter();

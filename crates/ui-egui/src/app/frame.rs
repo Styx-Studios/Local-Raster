@@ -334,6 +334,7 @@ impl LocalRasterApp {
         if self.titlebar_modal_drag(chrome) {
             titlebar::modal_drag_overlay(&ctx);
         }
+        titlebar::modal_caption_buttons(self, &ctx);
         if self.custom_titlebar {
             titlebar::resize_zones(ui);
         }

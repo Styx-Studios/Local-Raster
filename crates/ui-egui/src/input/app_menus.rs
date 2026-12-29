@@ -147,7 +147,7 @@ mod tests {
         ("canvas/drag.rs", 1, "a label at the pointer"),
         ("icons.rs", 2, "the pointer itself"),
         ("panels/brushes_tab.rs", 1, "a label at the pointer"),
-        ("panels/titlebar.rs", 1, "the strip that moves the window"),
+        ("panels/titlebar.rs", 2, "the strip that moves the window and its buttons, over a dialog"),
         ("notices.rs", 1, "notices, which ask nothing"),
         ("panels/properties.rs", 1, "a panel over the canvas, that stays while one works"),
         ("widgets/text_field_menu.rs", 1, "its text field keeps the focus, and so the keys"),

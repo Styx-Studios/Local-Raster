@@ -111,6 +111,9 @@ strokes of layer effects came out wrong. By hand, with an OpenGL driver: `what_t
 measures both again, and `a_document_on_opengl_looks_as_on_the_default_backend` (`crates/ui-egui`) compares the pictures.
 
 ## Closing (`crates/ui-egui/src/closing.rs`)
+- **The window's own buttons** work over whatever modal is up, as with the system's title bar: `modal_caption_buttons`
+  (`panels/titlebar.rs`) draws them again above it, since egui gives a modal every click behind it. The X runs File › Exit
+  and so ends in `guard_window_close`, like Alt+F4.
 - **An update** closes the app through the normal path, which asks about documents only, so it starts (and restarts the
   app) only without open work. `open_work` is the one list, and each kind of work has the sentence the card refuses
   with: unsaved documents; a pressed pointer; a focused text field; New Document, command and Layer Style dialogs, the

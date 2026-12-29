@@ -26,6 +26,8 @@ struct Win {
     width: f32,
     time: f64,
     maximized: bool,
+    /// Without the title bar, as in full screen.
+    bare: bool,
 }
 
 impl Win {
@@ -34,7 +36,7 @@ impl Win {
         LocalRasterApp::setup_context(&ctx, crate::theme::ThemeKind::ALL[0]);
         let mut app = LocalRasterApp::new(Session::new(), crate::Services::default());
         app.custom_titlebar = true;
-        Self { ctx, app, width, time: 0.0, maximized: false }
+        Self { ctx, app, width, time: 0.0, maximized: false, bare: false }
     }
 
     fn frame(&mut self, events: Vec<Event>) -> egui::FullOutput {
@@ -50,15 +52,18 @@ impl Win {
         }
         // What `LocalRasterApp::raw_input_hook` does.
         release_after_os_resize(&self.ctx, &mut input);
-        let app = &mut self.app;
+        let (app, bare) = (&mut self.app, self.bare);
         let mut out = self.ctx.run_ui(input, |ui| {
-            crate::panels::title_bar(app, ui);
+            if !bare {
+                crate::panels::title_bar(app, ui);
+            }
             if modal {
                 egui::Modal::new(Id::unique("titlebar-drag-test-modal")).backdrop_color(Color32::TRANSPARENT).show(ui.ctx(), |ui| {
                     ui.label("Modal dialog");
                 });
                 modal_drag_overlay(ui.ctx());
             }
+            modal_caption_buttons(app, ui.ctx());
             resize_zones(ui);
         });
         out.textures_delta.clear();
@@ -243,6 +248,84 @@ fn empty_bar_space_still_drags_with_a_modal_open() {
     assert!(w.bar_widgets().iter().all(|r| !r.contains(empty)), "the probe point must be empty bar space");
     let cmds = w.gesture_with_modal(&[empty, empty + vec2(12.0, 4.0), empty + vec2(30.0, 8.0)], true);
     assert_eq!(cmds.iter().filter(|c| matches!(c, ViewportCommand::StartDrag)).count(), 1, "{cmds:?}");
+}
+
+/// The window's buttons work over a dialog with every desktop's look, once per click, and give way to one moved over them.
+#[test]
+fn the_caption_buttons_work_with_a_modal_open() {
+    for family in [CaptionFamily::Windows, CaptionFamily::Adwaita, CaptionFamily::Breeze] {
+        let mut w = Win::new(1440.0);
+        w.app.services.caption_style = Some(Box::new(move |_| CaptionStyle { family, ..Default::default() }));
+        w.frame(vec![]);
+        w.frame_with_modal(vec![], true);
+        w.frame_with_modal(vec![], true);
+        let [min, max, close] = CAPTIONS.map(|c| w.caption(c));
+        for (rect, command) in [(min, ViewportCommand::Minimized(true)), (max, ViewportCommand::Maximized(true)), (close, ViewportCommand::Close)] {
+            for modal in [true, false] {
+                w.frame_with_modal(vec![], modal);
+                w.frame_with_modal(vec![], modal);
+                let commands = w.gesture_with_modal(&[rect.center()], modal);
+                assert_eq!(commands.iter().filter(|c| **c == command).count(), 1, "{family:?}, over a modal: {modal}: {commands:?}");
+            }
+        }
+        w.frame_with_modal(vec![], true);
+        w.ctx.data_mut(|d| d.insert_temp(Id::unique("pc-dialog-rects"), vec![close]));
+        let commands = w.gesture_with_modal(&[close.center()], true);
+        assert!(!commands.contains(&ViewportCommand::Close), "{family:?}: through the dialog: {commands:?}");
+        w.ctx.data_mut(|d| d.insert_temp(Id::unique("pc-dialog-rects"), Vec::<Rect>::new()));
+        assert!(w.gesture_with_modal(&[close.center()], true).contains(&ViewportCommand::Close));
+        w.bare = true;
+        let commands = w.gesture_with_modal(&[close.center()], true);
+        assert!(!commands.contains(&ViewportCommand::Close), "{family:?}: with no title bar: {commands:?}");
+    }
+}
+
+/// The whole app, with work that isn't saved: its X asks about it over a dialog, the progress of a job and the question about
+/// another command, as Alt+F4 does.
+#[test]
+fn the_x_asks_to_leave_over_whatever_covers_the_window() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    for over in ["nothing", "File Info", "the progress of a job", "the question of Close"] {
+        let mut app = LocalRasterApp::new(Session::new(), crate::Services::default());
+        app.custom_titlebar = true;
+        app.run("file.new", json!({"width": 8, "height": 8})).unwrap();
+        app.run("edit.fill", json!({"color": "#ff0000"})).unwrap();
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1280.0, 800.0)).build_eframe(move |cc| {
+            LocalRasterApp::setup_context(&cc.egui_ctx, Default::default());
+            app
+        });
+        h.run_steps(4);
+        let (ctx, gate) = (h.ctx.clone(), Arc::new(AtomicBool::new(false)));
+        match over {
+            "File Info" => drop(crate::menus::invoke(h.state_mut(), &ctx, "file.fileInfo", json!({})).unwrap()),
+            "the question of Close" => drop(crate::menus::invoke(h.state_mut(), &ctx, "file.close", json!({})).unwrap()),
+            "the progress of a job" => {
+                let opened = gate.clone();
+                let work = move |ctx: &localraster_engine::jobs::JobCtx| {
+                    while !opened.load(Ordering::Relaxed) {
+                        ctx.check()?;
+                        std::thread::sleep(std::time::Duration::from_millis(1));
+                    }
+                    Ok(())
+                };
+                h.state_mut().session.start_job("test.slow", json!({}), "Slow Filter", true, work, |_, ()| Ok(json!({}))).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(1000));
+            }
+            _ => {}
+        }
+        h.run_steps(4);
+        assert_eq!(h.ctx.memory(|m| m.top_modal_layer()).is_some(), over != "nothing", "{over}");
+        let x = pos2(1280.0 - BUTTON_WIDTH / 2.0, 14.0);
+        for event in [Event::PointerMoved(x), button(x, true, PointerButton::Primary), button(x, false, PointerButton::Primary)] {
+            h.event(event);
+            h.step();
+        }
+        h.run_steps(2);
+        let asked = crate::discard_ui::pending_command(h.state());
+        assert_eq!(asked.map(|(command, _)| command).as_deref(), Some("file.exit"), "the X did nothing over {over}");
+        gate.store(true, Ordering::Relaxed);
+    }
 }
 
 #[test]
