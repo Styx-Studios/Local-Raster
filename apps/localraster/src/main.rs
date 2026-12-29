@@ -410,10 +410,10 @@ fn opening<'app>(name: &'app str, options: eframe::NativeOptions, create: eframe
     move || eframe::run_native(name, options, create)
 }
 
-/// [`opening`], or its failure without a window: `no_graphics` says why there is nothing to draw one with. The error is the one
-/// of graphics that failed, so the start goes on the same way: CPU mode, or the dialog.
-fn opening_unless(no_graphics: Option<String>, open: impl FnOnce() -> eframe::Result) -> impl FnOnce() -> eframe::Result {
-    move || match no_graphics {
+/// [`opening`], or its failure without a window when the refused OpenGL was all there was to draw one with. The error is the
+/// one of graphics that failed, so the start goes on the same way: CPU mode, or the dialog.
+fn opening_unless(refused: Option<gpu_startup::OpenGlRefused>, open: impl FnOnce() -> eframe::Result) -> impl FnOnce() -> eframe::Result {
+    move || match refused.filter(|refused| refused.nothing_left).map(|refused| refused.why) {
         Some(why) => Err(eframe::Error::Wgpu(eframe::egui_wgpu::WgpuError::CustomNativeAdapterSelectionError(why))),
         None => open(),
     }
@@ -512,7 +512,7 @@ fn run<C>(
 fn main() -> eframe::Result {
     // Before anything with an effect: in the copy of the app that tries the OpenGL driver, this never returns.
     let opengl = craft_platform::graphics::answer_opengl_probe();
-    // First, so the panic hook and every start-up warning are recorded (`logging`).
+    // Then the log, before anything that can panic or warn: the panic hook and every start-up warning go to it (`logging`).
     let logger = logging::install();
     crash_guard::install_hook();
     if let Some(done) = craft_update::self_update::finish(&localraster_ui_egui::UPDATE_APP, &std::env::args_os().skip(1).collect::<Vec<_>>()) {
@@ -874,7 +874,7 @@ fn main() -> eframe::Result {
             Ok(Box::new(app))
         }),
     );
-    let open = opening_unless(opengl_refused.filter(|refused| refused.nothing_left).map(|refused| refused.why), open);
+    let open = opening_unless(opengl_refused, open);
     let held = Held {
         #[cfg(not(target_os = "macos"))]
         instance: single_instance.as_ref(),
@@ -964,12 +964,16 @@ mod tests {
             opened.set(true);
             Ok(())
         };
-        let result = super::opening_unless(Some("no adapter: it fell".into()), window)();
+        let refused = |nothing_left| Some(super::gpu_startup::OpenGlRefused { why: "no adapter: it fell".into(), nothing_left });
+        let result = super::opening_unless(refused(true), window)();
         assert!(!opened.get(), "the driver would be loaded");
         let (finished, steps) = finish(result, true, None);
         assert!(finished.result.is_ok() && finished.untold.is_none());
         assert_eq!(steps, ["started", "waited for"]);
         assert!(super::opening_unless(None, window)().is_ok() && opened.get());
+        // OpenGL was refused with Vulkan or DirectX 12 left: the window opens with those.
+        opened.set(false);
+        assert!(super::opening_unless(refused(false), window)().is_ok() && opened.get(), "no window with a backend left");
     }
 
     #[test]
