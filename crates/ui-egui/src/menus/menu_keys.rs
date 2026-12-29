@@ -333,6 +333,12 @@ impl Keys {
                 _ => {}
             }
         }
+        // Alt+F4: the system keeps F4 to itself, so only Alt is seen going down and up around the request to close. The first
+        // Esc then left the bar instead of the question about unsaved work.
+        if ctx.input(|i| i.viewport().close_requested()) {
+            self.alt_tap = false;
+            tap = false;
+        }
         // Typing a zoom: Alt only answers with the system alert. The menu bar stays off and the
         // field keeps its focus and its text.
         if tap && crate::zoom_field::is_focused(ctx) {

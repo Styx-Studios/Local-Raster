@@ -360,6 +360,38 @@ fn a_command_shortcut_leaves_the_bar_and_runs() {
     assert!(!is_open(&h.ctx), "no menu opened");
 }
 
+/// Alt+F4 with unsaved work, as it reaches the app: Alt goes down, the window is asked to close, Alt goes up, with no F4. The
+/// first Esc answers the question; Alt alone still goes to the bar afterwards.
+#[test]
+fn alt_f4_is_no_tap_on_alt() {
+    for frames_apart in [true, false] {
+        let mut h = Harness::builder().with_size(egui::vec2(1280.0, 800.0)).with_max_steps(64).build_eframe(|cc| {
+            LocalRasterApp::setup_context(&cc.egui_ctx, Default::default());
+            let mut app = app();
+            app.services.native_menu = None;
+            app.run("edit.fill", json!({"color": "#ff0000"})).unwrap();
+            app
+        });
+        h.run_steps(4);
+        let alt = |pressed| egui::Event::Key { key: egui::Key::AltLeft, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+        h.event(alt(true));
+        h.step();
+        h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+        if frames_apart {
+            h.step();
+        }
+        h.event(alt(false));
+        h.step();
+        h.run_steps(3);
+        assert!(h.state().discard.is_some(), "the question is up");
+        assert_eq!(Keys::current(&h.ctx).focus, None, "Alt+F4 put the keyboard on the bar (frames apart: {frames_apart})");
+        key(&mut h, egui::Key::Escape);
+        assert!(h.state().discard.is_none(), "the first Esc doesn't answer (frames apart: {frames_apart})");
+        alt_tap(&mut h);
+        assert_eq!(Keys::current(&h.ctx).focus, Some(0));
+    }
+}
+
 /// Checked, unchecked and plain rows (and submenu headers) start their label at the same x, in
 /// any script: the checkmark column has a fixed width instead of padding characters (#5705).
 #[test]
