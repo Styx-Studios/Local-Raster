@@ -123,6 +123,22 @@ fn a_key_held_down_does_not_answer_save_changes() {
     }
 }
 
+/// "No" typed as the question comes up was typed at something else: it throws nothing away.
+#[test]
+fn a_letter_typed_before_the_question_was_seen_does_not_answer_it() {
+    let (mut h, _files) = harness(None);
+    let ctx = h.ctx.clone();
+    crate::menus::invoke(h.state_mut(), &ctx, "file.close", json!({})).unwrap();
+    h.key_press(Key::N);
+    h.run_steps(1);
+    assert!(h.state().discard.is_some() && h.state().session.documents().len() == 1, "the document went unsaved");
+    h.run_steps(1);
+
+    h.key_press(Key::N);
+    h.run_steps(2);
+    assert!(h.state().session.documents().is_empty(), "a new press is an answer");
+}
+
 /// "No" closes a document without saving it, and the next question comes up under the same key.
 #[test]
 fn a_letter_held_down_answers_one_question_only() {
