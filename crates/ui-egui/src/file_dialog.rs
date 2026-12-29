@@ -361,7 +361,8 @@ impl LocalRasterApp {
 /// The path a save writes to for the path the save dialog answered: its extension lowercased
 /// when Preferences ▸ File Handling › Lowercase Extension is on, and a name without one given
 /// the `suggested` file's. A name typed with a dot at its end (`art.`) is one without an extension, also where the system
-/// put the extension after that dot (`art..psd`, on Windows and Linux), unless the suggested name was already so.
+/// put the extension after that dot (`art..psd`, on Windows and Linux), unless the suggested name was already so or it is a file: the dialog asked whether to
+/// replace that one.
 fn saved_path(app: &LocalRasterApp, answered: &str, suggested: &Path) -> String {
     let answered = LocalRasterApp::lowercased_extension(app, answered.to_string());
     let Some(name) = Path::new(&answered).file_name().and_then(|n| n.to_str()) else { return answered };
@@ -370,7 +371,8 @@ fn saved_path(app: &LocalRasterApp, answered: &str, suggested: &Path) -> String 
         Some((stem, ext)) if !stem.is_empty() && !ext.is_empty() => (stem, Some(ext)),
         _ => (name, None),
     };
-    let stem = if suggested.file_stem().is_some_and(|s| s == stem) { stem } else { stem.trim_end_matches('.') };
+    let replaces = typed.is_some() && app.services.file_stamp.as_ref().is_some_and(|stamp| stamp(&answered).is_some());
+    let stem = if replaces || suggested.file_stem().is_some_and(|s| s == stem) { stem } else { stem.trim_end_matches('.') };
     let ext = typed.map(str::to_owned).or_else(|| suggested.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase));
     let saved = ext.filter(|_| !stem.is_empty()).map(|ext| format!("{folder}{stem}.{ext}"));
     saved.unwrap_or(answered)

@@ -556,6 +556,18 @@ fn a_dot_at_the_end_of_a_typed_name_is_not_doubled() {
     app.session.active_mut().unwrap().path = Some("/pics/cat..psd".into());
     save_as(&mut app, &open, "/pics/cat..psd");
     assert_eq!(*written.borrow(), ["/pics/cat..psd"]);
+    // So does a file already called that, which the dialog asked whether to replace.
+    let (mut app, open, written) = self::app();
+    let disk = on_disk(&mut app);
+    changed_by_another_app(&disk, "/pics/cat..psd");
+    save_as(&mut app, &open, "/pics/cat..psd");
+    assert_eq!((written.borrow().as_slice(), replace_prompt(&app)), (["/pics/cat..psd".to_string()].as_slice(), None));
+    // `cat.` alone names no file with an extension, whatever is there: Windows takes it for `cat`.
+    let (mut app, open, written) = self::app();
+    let disk = on_disk(&mut app);
+    changed_by_another_app(&disk, "/pics/cat.");
+    save_as(&mut app, &open, "/pics/cat.");
+    assert_eq!(*written.borrow(), ["/pics/cat.psd"]);
 }
 
 /// The question whether to replace a file (`replace_prompt`), when one is open.
