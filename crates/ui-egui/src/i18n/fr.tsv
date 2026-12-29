@@ -4543,3 +4543,9 @@ shape	Appearance	Apparence
 	Stop Color	Couleur du point
 	Shapes can't use patterns yet	Les formes ne peuvent pas encore utiliser de motifs
 	Edit Brush…	Modifier le pinceau…
+
+# What to do first when something open holds an update
+	Answer or close the open dialog first; the update restarts the app.	Répondez d’abord à la boîte de dialogue ouverte ou fermez-la ; la mise à jour redémarre l’application.
+	Finish or cancel what you are drawing or typing first; the update restarts the app.	Terminez ou annulez d’abord ce que vous êtes en train de dessiner ou de saisir ; la mise à jour redémarre l’application.
+	Save or close your documents first; the update restarts the app.	Enregistrez ou fermez d’abord vos documents ; la mise à jour redémarre l’application.
+	Wait for the work in progress to finish first; the update restarts the app.	Attendez d’abord la fin du travail en cours ; la mise à jour redémarre l’application.

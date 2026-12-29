@@ -4219,3 +4219,9 @@ smartSvg	AI/PDF/EPS contents will be edited as SVG. Saving replaces the embedded
 	Stop Color	Колір контрольної точки
 	Shapes can't use patterns yet	Фігури поки не можуть використовувати візерунки
 	Edit Brush…	Редагувати пензель…
+
+# What to do first when something open holds an update
+	Answer or close the open dialog first; the update restarts the app.	Спочатку дайте відповідь у відкритому діалоговому вікні або закрийте його; оновлення перезапустить застосунок.
+	Finish or cancel what you are drawing or typing first; the update restarts the app.	Спочатку завершіть або скасуйте те, що малюєте чи вводите; оновлення перезапустить застосунок.
+	Save or close your documents first; the update restarts the app.	Спочатку збережіть або закрийте документи; оновлення перезапустить застосунок.
+	Wait for the work in progress to finish first; the update restarts the app.	Спочатку дочекайтеся завершення поточної роботи; оновлення перезапустить застосунок.

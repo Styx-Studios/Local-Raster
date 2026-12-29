@@ -4208,3 +4208,9 @@ smartSvg	AI/PDF/EPS contents will be edited as SVG. Saving replaces the embedded
 	Stop Color	Χρώμα στάσης
 	Shapes can't use patterns yet	Τα σχήματα δεν μπορούν ακόμη να χρησιμοποιούν μοτίβα
 	Edit Brush…	Επεξεργασία πινέλου…
+
+# What to do first when something open holds an update
+	Answer or close the open dialog first; the update restarts the app.	Απαντήστε πρώτα στο ανοιχτό παράθυρο διαλόγου ή κλείστε το· η ενημέρωση επανεκκινεί την εφαρμογή.
+	Finish or cancel what you are drawing or typing first; the update restarts the app.	Ολοκληρώστε ή ακυρώστε πρώτα αυτό που σχεδιάζετε ή πληκτρολογείτε· η ενημέρωση επανεκκινεί την εφαρμογή.
+	Save or close your documents first; the update restarts the app.	Αποθηκεύστε ή κλείστε πρώτα τα έγγραφά σας· η ενημέρωση επανεκκινεί την εφαρμογή.
+	Wait for the work in progress to finish first; the update restarts the app.	Περιμένετε πρώτα να ολοκληρωθεί η εργασία που εκτελείται· η ενημέρωση επανεκκινεί την εφαρμογή.

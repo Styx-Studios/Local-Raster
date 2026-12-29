@@ -3542,3 +3542,9 @@ smartSvg	AI/PDF/EPS contents will be edited as SVG. Saving replaces the embedded
 
 # Edit › Settings (the menu and the Settings window)
 	Settings	Einstellungen
+
+# What to do first when something open holds an update
+	Answer or close the open dialog first; the update restarts the app.	Beantworten oder schließen Sie zuerst das geöffnete Dialogfeld; das Update startet die App neu.
+	Finish or cancel what you are drawing or typing first; the update restarts the app.	Beenden oder verwerfen Sie zuerst, was Sie gerade zeichnen oder eingeben; das Update startet die App neu.
+	Save or close your documents first; the update restarts the app.	Speichern oder schließen Sie zuerst Ihre Dokumente; das Update startet die App neu.
+	Wait for the work in progress to finish first; the update restarts the app.	Warten Sie zuerst, bis die laufende Arbeit abgeschlossen ist; das Update startet die App neu.

@@ -3153,3 +3153,9 @@ smartSvg	AI/PDF/EPS contents will be edited as SVG. Saving replaces the embedded
 
 # Edit › Settings (the menu and the Settings window)
 	Settings	設定
+
+# What to do first when something open holds an update
+	Answer or close the open dialog first; the update restarts the app.	請先回答或關閉開啟的對話框；更新會重新啟動應用程式。
+	Finish or cancel what you are drawing or typing first; the update restarts the app.	請先完成或取消正在繪製或輸入的內容；更新會重新啟動應用程式。
+	Save or close your documents first; the update restarts the app.	請先儲存或關閉文件；更新會重新啟動應用程式。
+	Wait for the work in progress to finish first; the update restarts the app.	請先等待進行中的工作完成；更新會重新啟動應用程式。

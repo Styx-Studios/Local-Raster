@@ -36,10 +36,15 @@ fn can_start(app: &mut LocalRasterApp) -> bool {
 }
 
 fn can_start_in(app: &mut LocalRasterApp, ctx: &egui::Context, input: egui::RawInput) -> bool {
+    held_by(app, ctx, input).is_none()
+}
+
+/// What the card is told to refuse an update with.
+fn held_by(app: &mut LocalRasterApp, ctx: &egui::Context, input: egui::RawInput) -> Option<String> {
     let mut told = None;
     let mut output = ctx.run_ui(input, |ui| {
-        app.update_step(ui.ctx(), |_, _, can| {
-            told = Some(can);
+        app.update_step(ui.ctx(), |_, _, held_by| {
+            told = Some(held_by.map(str::to_string));
             Action::None
         });
     });
@@ -254,8 +259,53 @@ fn an_update_waits_while_the_pointer_is_down_and_while_a_name_is_typed() {
     let mut name = String::from("Sky");
     let mut output = ctx.run_ui(egui::RawInput::default(), |ui| ui.text_edit_singleline(&mut name).request_focus());
     output.textures_delta.clear();
-    assert!(!app.holds_open_work(&egui::Context::default(), Instant::now()));
-    assert!(app.holds_open_work(&ctx, Instant::now()), "a name being typed");
+    assert_eq!(app.open_work(&egui::Context::default(), Instant::now()), None);
+    assert!(app.open_work(&ctx, Instant::now()).is_some_and(|says| says.starts_with("Finish")), "a name being typed");
+}
+
+const SENTENCES: [&str; 4] = [
+    "Answer or close the open dialog first; the update restarts the app.",
+    "Finish or cancel what you are drawing or typing first; the update restarts the app.",
+    "Save or close your documents first; the update restarts the app.",
+    "Wait for the work in progress to finish first; the update restarts the app.",
+];
+
+/// The card says what to do about what holds the update: "your open work" sent people to look for a document to save. With
+/// more than one thing, the one on top: a dialog can only be left first.
+#[test]
+fn the_card_says_what_holds_the_update() {
+    let says = |open: fn(&mut LocalRasterApp)| {
+        let mut app = app();
+        open(&mut app);
+        held_by(&mut app, &egui::Context::default(), egui::RawInput::default()).unwrap()
+    };
+    let [dialog_open, drawing, unsaved, _] = SENTENCES;
+    assert_eq!(says(|app| app.ui.dialogs.push(dialog(DialogKind::Command))), dialog_open);
+    assert_eq!(says(|app| app.ui.pen = Some(Default::default())), drawing);
+    assert_eq!(says(change), unsaved);
+    let both = |app: &mut LocalRasterApp| {
+        change(app);
+        app.ui.pen = Some(Default::default());
+    };
+    assert_eq!(says(both), drawing);
+    assert_eq!(
+        says(|app| {
+            change(app);
+            app.ui.pen = Some(Default::default());
+            app.ui.dialogs.push(dialog(DialogKind::Command));
+        }),
+        dialog_open
+    );
+}
+
+#[test]
+fn what_holds_the_update_is_said_in_every_language() {
+    use crate::i18n::{Lang, has};
+    for lang in Lang::all().filter(|lang| lang.code() != "en") {
+        for sentence in SENTENCES {
+            assert!(has(lang, sentence), "{}: {sentence}", lang.code());
+        }
+    }
 }
 
 /// Work on another thread ends by itself, but not always: a driver or a network folder that never answers must not hold
@@ -276,9 +326,9 @@ fn work_that_stops_moving_holds_an_update_for_ten_minutes_only() {
     }
     let ctx = egui::Context::default();
     let start = Instant::now();
-    assert!(app.holds_open_work(&ctx, start));
-    assert!(app.holds_open_work(&ctx, start + Duration::from_secs(9 * 60)));
-    assert!(!app.holds_open_work(&ctx, start + Duration::from_secs(11 * 60)), "it has not moved for eleven minutes");
+    assert!(app.open_work(&ctx, start).is_some_and(|says| says.starts_with("Wait")));
+    assert!(app.open_work(&ctx, start + Duration::from_secs(9 * 60)).is_some());
+    assert_eq!(app.open_work(&ctx, start + Duration::from_secs(11 * 60)), None, "it has not moved for eleven minutes");
     drop(release);
 }
 
@@ -333,7 +383,7 @@ fn the_update_card_of_the_frame_refuses_over_open_work() {
     h.get_by_label("UPDATE AND RESTART").click();
     h.run_steps(3);
     assert!(!h.state().ui.polygon.is_empty() && !h.state().has_unsaved_work());
-    h.get_by_label_contains("Save or close your open work first");
+    h.get_by_label_contains("Finish or cancel what you are drawing or typing first");
 }
 
 /// The offer is drawn over everything: it goes before the app asks whether to save, whichever command closes.

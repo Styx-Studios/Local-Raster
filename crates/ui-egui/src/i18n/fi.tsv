@@ -4763,3 +4763,9 @@ cameraRaw	White Balance: As Shot	Valkotasapaino: kuvauksen mukainen
 	The path was discarded	Polku hylättiin
 	The path was kept as the Work Path	Polku säilytettiin työpolkuna
 	Edit Brush…	Muokkaa sivellintä…
+
+# What to do first when something open holds an update
+	Answer or close the open dialog first; the update restarts the app.	Vastaa ensin avoimeen valintaikkunaan tai sulje se; päivitys käynnistää sovelluksen uudelleen.
+	Finish or cancel what you are drawing or typing first; the update restarts the app.	Viimeistele tai peru ensin se, mitä olet piirtämässä tai kirjoittamassa; päivitys käynnistää sovelluksen uudelleen.
+	Save or close your documents first; the update restarts the app.	Tallenna tai sulje ensin asiakirjasi; päivitys käynnistää sovelluksen uudelleen.
+	Wait for the work in progress to finish first; the update restarts the app.	Odota ensin, että käynnissä oleva työ valmistuu; päivitys käynnistää sovelluksen uudelleen.

@@ -4762,3 +4762,9 @@ cameraRaw	White Balance: As Shot	Hvitbalanse: som fotografert
 	The path was discarded	Banen ble forkastet
 	The path was kept as the Work Path	Banen ble beholdt som arbeidsbane
 	Edit Brush…	Rediger pensel…
+
+# What to do first when something open holds an update
+	Answer or close the open dialog first; the update restarts the app.	Svar på eller lukk den åpne dialogboksen først; oppdateringen starter appen på nytt.
+	Finish or cancel what you are drawing or typing first; the update restarts the app.	Fullfør eller avbryt det du tegner eller skriver først; oppdateringen starter appen på nytt.
+	Save or close your documents first; the update restarts the app.	Lagre eller lukk dokumentene dine først; oppdateringen starter appen på nytt.
+	Wait for the work in progress to finish first; the update restarts the app.	Vent til arbeidet som pågår, er ferdig først; oppdateringen starter appen på nytt.

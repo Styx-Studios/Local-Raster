@@ -3542,3 +3542,9 @@ curves	Smooth	تنعيم
 
 # Edit › Settings (the menu and the Settings window)
 	Settings	الإعدادات
+
+# What to do first when something open holds an update
+	Answer or close the open dialog first; the update restarts the app.	أجب عن مربع الحوار المفتوح أو أغلقه أولاً؛ فالتحديث يعيد تشغيل التطبيق.
+	Finish or cancel what you are drawing or typing first; the update restarts the app.	أنهِ ما ترسمه أو تكتبه أو ألغِه أولاً؛ فالتحديث يعيد تشغيل التطبيق.
+	Save or close your documents first; the update restarts the app.	احفظ مستنداتك أو أغلقها أولاً؛ فالتحديث يعيد تشغيل التطبيق.
+	Wait for the work in progress to finish first; the update restarts the app.	انتظر حتى ينتهي العمل الجاري أولاً؛ فالتحديث يعيد تشغيل التطبيق.

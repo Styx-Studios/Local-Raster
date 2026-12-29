@@ -1,7 +1,7 @@
 //! What a close would lose, and what is written when there is no time to ask.
 //!
 //! An update closes the app through the normal path, whose question covers the documents alone, so it waits while anything
-//! else would go too ([`LocalRasterApp::holds_open_work`]). The end of the Windows session asks nothing at all: what can be
+//! else would go too ([`LocalRasterApp::open_work`]). The end of the Windows session asks nothing at all: what can be
 //! written then is written ([`LocalRasterApp::save_for_session_end`]).
 
 use std::time::{Duration, Instant};
@@ -50,14 +50,14 @@ fn holds(kind: DialogKind) -> bool {
 }
 
 impl LocalRasterApp {
-    /// The update card for this frame (`show` is [`Updater::show_if`]). Returns the page it asks to open, if any.
-    pub(crate) fn update_step(&mut self, ctx: &egui::Context, show: impl FnOnce(&mut Updater, &egui::Context, bool) -> Action) -> Option<String> {
+    /// The update card for this frame (`show` is [`Updater::show_unless`]). Returns the page it asks to open, if any.
+    pub(crate) fn update_step(&mut self, ctx: &egui::Context, show: impl FnOnce(&mut Updater, &egui::Context, Option<&str>) -> Action) -> Option<String> {
         let mut updater = self.updates_rt.updater.take()?;
         let was_open = updater.prompt_open();
         updater.tick(ctx);
-        let can_close = !self.holds_open_work(ctx, Instant::now());
+        let held_by = self.open_work(ctx, Instant::now());
         let mut page = None;
-        match show(&mut updater, ctx, can_close) {
+        match show(&mut updater, ctx, held_by) {
             Action::None => {}
             Action::OpenUrl(url) => page = Some(url),
             // The guarded close path asks about unsaved work and waits for saves; the restart helper
@@ -71,15 +71,26 @@ impl LocalRasterApp {
         page
     }
 
-    /// Whether closing the app now would lose something the person started. Each line ends by itself in a bounded time or
-    /// is on the screen for the person to end: what can stay for good out of sight is not here, or an update would never
-    /// install and nobody would know why. What a close loses all the same is in `AGENTS.md`.
-    pub(crate) fn holds_open_work(&mut self, ctx: &egui::Context, now: Instant) -> bool {
+    /// What the person started that closing the app now would lose, in the words the update's card refuses with: what to do
+    /// about it, the nearest to them first. `None`: nothing. Each line ends by itself in a bounded time or is on the screen
+    /// for the person to end: what can stay for good out of sight is not here, or an update would never install and nobody
+    /// would know why. What a close loses all the same is in `AGENTS.md`.
+    pub(crate) fn open_work(&mut self, ctx: &egui::Context, now: Instant) -> Option<&'static str> {
         let says = self.background_work();
         let working = self.closing_progress.moving(says, now);
         // A stroke, a drag or a slider; a name being typed in a panel, which the click on the card ends.
         let hands = ctx.input(|i| i.pointer.any_down()) || ctx.text_edit_focused();
-        self.has_unsaved_work() || working || hands || self.asking() || self.editing_in_a_dialog() || self.editing_on_the_canvas()
+        if self.asking() || self.editing_in_a_dialog() {
+            Some(tl!("Answer or close the open dialog first; the update restarts the app."))
+        } else if hands || self.editing_on_the_canvas() {
+            Some(tl!("Finish or cancel what you are drawing or typing first; the update restarts the app."))
+        } else if self.has_unsaved_work() {
+            Some(tl!("Save or close your documents first; the update restarts the app."))
+        } else if working {
+            Some(tl!("Wait for the work in progress to finish first; the update restarts the app."))
+        } else {
+            None
+        }
     }
 
     /// A question of the app or of the system waits for its answer, or for the file behind it.

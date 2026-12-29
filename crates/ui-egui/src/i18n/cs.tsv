@@ -4254,3 +4254,9 @@ smartSvg	AI/PDF/EPS contents will be edited as SVG. Saving replaces the embedded
 	Stop Color	Barva zarážky
 	Shapes can't use patterns yet	Tvary zatím nemohou používat vzorky
 	Edit Brush…	Upravit štětec…
+
+# What to do first when something open holds an update
+	Answer or close the open dialog first; the update restarts the app.	Nejprve odpovězte na otevřené dialogové okno nebo je zavřete; aktualizace aplikaci restartuje.
+	Finish or cancel what you are drawing or typing first; the update restarts the app.	Nejprve dokončete nebo zrušte to, co kreslíte nebo píšete; aktualizace aplikaci restartuje.
+	Save or close your documents first; the update restarts the app.	Nejprve uložte nebo zavřete své dokumenty; aktualizace aplikaci restartuje.
+	Wait for the work in progress to finish first; the update restarts the app.	Nejprve počkejte na dokončení probíhající práce; aktualizace aplikaci restartuje.

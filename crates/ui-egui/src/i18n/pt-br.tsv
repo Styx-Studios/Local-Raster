@@ -4435,3 +4435,9 @@ smartSvg	AI/PDF/EPS contents will be edited as SVG. Saving replaces the embedded
 	Stop Color	Cor da parada
 	Shapes can't use patterns yet	Formas ainda não podem usar padrões
 	Edit Brush…	Editar pincel…
+
+# What to do first when something open holds an update
+	Answer or close the open dialog first; the update restarts the app.	Responda ou feche primeiro a caixa de diálogo aberta; a atualização reinicia o app.
+	Finish or cancel what you are drawing or typing first; the update restarts the app.	Termine ou cancele primeiro o que você está desenhando ou digitando; a atualização reinicia o app.
+	Save or close your documents first; the update restarts the app.	Salve ou feche seus documentos primeiro; a atualização reinicia o app.
+	Wait for the work in progress to finish first; the update restarts the app.	Espere primeiro o trabalho em andamento terminar; a atualização reinicia o app.

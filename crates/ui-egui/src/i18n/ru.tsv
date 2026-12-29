@@ -4704,3 +4704,9 @@ shape	Appearance	Оформление
 	Stop Color	Цвет контрольной точки
 	Shapes can't use patterns yet	Фигуры пока не могут использовать узоры
 	Edit Brush…	Изменить кисть…
+
+# What to do first when something open holds an update
+	Answer or close the open dialog first; the update restarts the app.	Сначала ответьте в открытом диалоговом окне или закройте его; обновление перезапустит приложение.
+	Finish or cancel what you are drawing or typing first; the update restarts the app.	Сначала завершите или отмените то, что рисуете или вводите; обновление перезапустит приложение.
+	Save or close your documents first; the update restarts the app.	Сначала сохраните или закройте документы; обновление перезапустит приложение.
+	Wait for the work in progress to finish first; the update restarts the app.	Сначала дождитесь завершения текущей работы; обновление перезапустит приложение.

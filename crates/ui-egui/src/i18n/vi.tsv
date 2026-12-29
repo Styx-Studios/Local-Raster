@@ -4016,3 +4016,9 @@ smartSvg	AI/PDF/EPS contents will be edited as SVG. Saving replaces the embedded
 	Stop Color	Màu điểm dừng
 	Shapes can't use patterns yet	Hình chưa thể dùng mẫu tô
 	Edit Brush…	Chỉnh sửa cọ…
+
+# What to do first when something open holds an update
+	Answer or close the open dialog first; the update restarts the app.	Trước tiên hãy trả lời hoặc đóng hộp thoại đang mở; bản cập nhật sẽ khởi động lại ứng dụng.
+	Finish or cancel what you are drawing or typing first; the update restarts the app.	Trước tiên hãy hoàn tất hoặc hủy những gì bạn đang vẽ hoặc nhập; bản cập nhật sẽ khởi động lại ứng dụng.
+	Save or close your documents first; the update restarts the app.	Trước tiên hãy lưu hoặc đóng các tài liệu của bạn; bản cập nhật sẽ khởi động lại ứng dụng.
+	Wait for the work in progress to finish first; the update restarts the app.	Trước tiên hãy chờ công việc đang chạy hoàn tất; bản cập nhật sẽ khởi động lại ứng dụng.

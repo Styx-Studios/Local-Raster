@@ -98,7 +98,7 @@ pub(crate) fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
 }
 
 fn show_cards(app: &mut LocalRasterApp, ctx: &egui::Context) {
-    let page = app.update_step(ctx, Updater::show_if);
+    let page = app.update_step(ctx, Updater::show_unless);
     if let Some(url) = page {
         crate::links::open(app, ctx, &url);
     }
