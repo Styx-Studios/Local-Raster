@@ -625,6 +625,44 @@ fn file_info_multiline_fields_keep_enter_and_cancel_discards_edits() {
     });
 }
 
+/// Each opening of a dialog has fields of its own: undo in the File Info of one document never writes what was typed in that of
+/// another.
+#[test]
+fn undo_in_file_info_never_brings_another_documents_text() {
+    use egui_kittest::kittest::Queryable;
+
+    crate::i18n::with_language(crate::i18n::Lang::EN, || {
+        let mut app = LocalRasterApp::new(localraster_engine::Session::new(), crate::Services::default());
+        for _ in 0..2 {
+            app.run("file.new", json!({"width": 64, "height": 64})).unwrap();
+        }
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(900.0, 700.0)).build_ui_state(|ui, app| show(app, ui.ctx()), app);
+        LocalRasterApp::setup_context(&h.ctx, crate::theme::ThemeKind::ALL[0]);
+        let ctx = h.ctx.clone();
+        for (doc, text) in [(0, "secret"), (1, "")] {
+            h.state_mut().session.set_active(doc);
+            crate::menus::invoke(h.state_mut(), &ctx, "file.fileInfo", json!({})).unwrap();
+            h.run_steps(4);
+            for (role, label, key) in
+                [(egui::accesskit::Role::MultilineTextInput, "Description", "description"), (egui::accesskit::Role::TextInput, "Author", "author")]
+            {
+                h.get_by_role_and_label(role, label).click();
+                h.run_steps(2);
+                h.event(egui::Event::Text(text.into()));
+                h.run_steps(2);
+                if text.is_empty() {
+                    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+                    h.run_steps(2);
+                }
+                assert_eq!(h.state().ui.dialogs.last().unwrap().fields[key], text, "{label}");
+            }
+            h.get_by_label("OK").click();
+            h.run_steps(3);
+            assert!(h.state().ui.dialogs.is_empty());
+        }
+    });
+}
+
 #[test]
 fn file_info_keeps_multiline_metadata_on_confirm_and_reopen() {
     let mut app = LocalRasterApp::new(localraster_engine::Session::new(), crate::Services::default());

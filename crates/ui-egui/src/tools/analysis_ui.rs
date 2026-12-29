@@ -770,6 +770,24 @@ fn show_note_options(app: &mut LocalRasterApp, i: usize) {
     app.ui.analysis.note_color = color;
 }
 
+/// The text field of the Notes panel.
+fn notes_field() -> egui::Id {
+    egui::Id::unique("notes-panel-text")
+}
+
+/// The field keeps the focus, and with it its undo, while the note in it changes: a click on another note, Ctrl+Tab to
+/// another document, a deleted note whose place the next one takes. Undo would write the text of one note into the other.
+fn keep_undo_to_its_note(app: &LocalRasterApp, ctx: &egui::Context, index: usize, count: usize) {
+    let shown = (app.session.active().map(|st| st.doc.id.0), index, count);
+    let last = ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or_insert_with(notes_field().with("note"), || shown), shown));
+    if last != shown
+        && let Some(mut state) = egui::TextEdit::load_state(ctx, notes_field())
+    {
+        state.clear_undoer();
+        state.store(ctx, notes_field());
+    }
+}
+
 fn notes_panel(app: &mut LocalRasterApp, ctx: &egui::Context) {
     let notes = app.session.active().map(|d| d.doc.notes.clone()).unwrap_or_default();
     let n = notes.len();
@@ -788,8 +806,13 @@ fn notes_panel(app: &mut LocalRasterApp, ctx: &egui::Context) {
             Some(i) => {
                 let note = &notes[i];
                 ui.label(RichText::new(if note.author.is_empty() { tl!("No author").to_string() } else { note.author.clone() }).color(t.text_dim).size(11.0));
+                keep_undo_to_its_note(app, ui.ctx(), i, n);
                 let mut text = note.text.clone();
-                if ui.add(egui::TextEdit::multiline(&mut text).desired_rows(6).desired_width(f32::INFINITY)).accessible_name(tl!("Notes")).changed() {
+                if ui
+                    .add(egui::TextEdit::multiline(&mut text).id(notes_field()).desired_rows(6).desired_width(f32::INFINITY))
+                    .accessible_name(tl!("Notes"))
+                    .changed()
+                {
                     edit = Some(json!({"index": i, "text": text, "coalesce": format!("note-{i}")}));
                 }
             }

@@ -296,3 +296,73 @@ fn count_size_fields_send_whole_numbers_the_engine_applies() {
     let g = &app.session.active().unwrap().doc.measurement.count_groups[0];
     assert_eq!((g.marker_size, g.label_size), (8, 20));
 }
+
+/// One pass of the Notes panel with `events`.
+fn notes_pass(app: &mut LocalRasterApp, ctx: &egui::Context, time: f64, events: Vec<egui::Event>) {
+    let input = egui::RawInput { time: Some(time), events, ..Default::default() };
+    let mut o = ctx.run_ui(input, |ui| windows(app, ui.ctx()));
+    o.textures_delta.clear();
+}
+
+/// The panel is drawn in every pass and its field keeps the focus while the note in it changes (Ctrl+Tab to another
+/// document, a click on another note): undo stays with the note that was typed.
+#[test]
+fn undo_in_the_notes_panel_never_brings_another_notes_text() {
+    let (mut app, ctx) = app();
+    LocalRasterApp::setup_context(&ctx, Default::default());
+    for text in ["", ""] {
+        app.run("notes.add", json!({"x": 10, "y": 10, "text": text})).unwrap();
+    }
+    app.run("file.new", json!({"width": 50, "height": 50})).unwrap();
+    app.run("notes.add", json!({"x": 10, "y": 10, "text": ""})).unwrap();
+    app.session.set_active(0);
+    app.ui.analysis.notes = true;
+    app.ui.analysis.note_selected = Some(0);
+    let text = |app: &LocalRasterApp, doc: usize, note: usize| app.session.documents()[doc].doc.notes[note].text.clone();
+    let mut time = 0.0;
+    let mut pass = |app: &mut LocalRasterApp, events: Vec<egui::Event>| {
+        time += 1.5;
+        notes_pass(app, &ctx, time, events);
+    };
+    let undo = || {
+        let modifiers = egui::Modifiers::COMMAND;
+        vec![egui::Event::Key { key: egui::Key::Z, physical_key: None, pressed: true, repeat: false, modifiers }]
+    };
+    for _ in 0..3 {
+        pass(&mut app, Vec::new());
+    }
+    let field = notes_field();
+    ctx.memory_mut(|m| m.request_focus(field));
+    pass(&mut app, Vec::new());
+    pass(&mut app, vec![egui::Event::Text("secret".into())]);
+    pass(&mut app, Vec::new());
+    assert_eq!(text(&app, 0, 0), "secret");
+
+    // Another note, then another document, with the field still in use.
+    for (doc, note) in [(0, 1), (1, 0)] {
+        app.session.set_active(doc);
+        app.ui.analysis.note_selected = Some(note);
+        pass(&mut app, Vec::new());
+        assert_eq!(ctx.memory(|m| m.focused()), Some(field));
+        pass(&mut app, undo());
+        assert_eq!(text(&app, doc, note), "", "undo wrote the text of another note");
+        pass(&mut app, vec![egui::Event::Text("mine".into())]);
+        pass(&mut app, Vec::new());
+        pass(&mut app, undo());
+        assert_eq!(text(&app, doc, note), "", "the note's own text is still undone");
+        pass(&mut app, vec![egui::Event::Text(format!("{doc}{note}"))]);
+        pass(&mut app, Vec::new());
+    }
+
+    // The note after a deleted one takes its place in the list.
+    app.session.set_active(0);
+    app.ui.analysis.note_selected = Some(0);
+    pass(&mut app, Vec::new());
+    pass(&mut app, vec![egui::Event::Text("!".into())]);
+    pass(&mut app, Vec::new());
+    app.run("notes.delete", json!({"index": 0})).unwrap();
+    pass(&mut app, Vec::new());
+    pass(&mut app, undo());
+    assert_eq!(text(&app, 0, 0), "01", "undo wrote the text of the deleted note");
+    assert_eq!(text(&app, 1, 0), "10");
+}
