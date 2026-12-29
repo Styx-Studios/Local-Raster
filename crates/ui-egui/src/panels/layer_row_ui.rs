@@ -364,6 +364,8 @@ pub struct Rename {
     pub text: String,
     /// Focus was given to the field (only once: asking every frame kept it from ever losing focus).
     pub focused: bool,
+    /// The card of an update took the focus: the field gets it back once the card is gone.
+    pub covered: bool,
     /// The pass its field was last drawn in.
     pub pass: u64,
 }
@@ -413,7 +415,7 @@ pub fn start_rename(ctx: &egui::Context, layer: u64, name: &str) -> Option<(Stri
     if previous.as_ref().is_some_and(|r| r.layer == layer) {
         return None;
     }
-    store(ctx, Some(Rename { layer, original: name.to_string(), text: name.to_string(), focused: false, pass: ctx.cumulative_pass_nr() }));
+    store(ctx, Some(Rename { layer, original: name.to_string(), text: name.to_string(), focused: false, covered: false, pass: ctx.cumulative_pass_nr() }));
     previous.and_then(|r| r.commit_action())
 }
 
@@ -453,6 +455,16 @@ pub fn rename_field(ui: &mut egui::Ui, layer: u64, rect: Rect) -> Option<(String
             state.store(&ctx, id);
         }
         r.focused = true;
+        store(&ctx, Some(r));
+        return None;
+    }
+    // The card comes up by itself: it ends no rename, and the name goes on after it where it was.
+    let covered = crate::updates_ui::card_over(&ctx);
+    if covered || r.covered {
+        if !covered {
+            te.request_focus();
+        }
+        r.covered = covered;
         store(&ctx, Some(r));
         return None;
     }

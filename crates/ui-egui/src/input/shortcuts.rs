@@ -445,16 +445,17 @@ pub(crate) fn handle_forwarded(app: &mut LocalRasterApp, ctx: &egui::Context, ev
             }
         }
     });
-    // The main window runs no shortcuts while the screen color picker is open.
-    if crate::screen_picker::busy(ctx) {
+    // The main window runs no shortcuts while the screen color picker is open, nor under the card of an update, which keeps
+    // the keys of that window alone from the app.
+    if crate::screen_picker::busy(ctx) || crate::updates_ui::card_over(ctx) {
         return;
     }
     let typing = ctx.text_edit_focused() || app.ui.text_edit.is_some();
     let (events_before, modifiers_before) = ctx.input_mut(|i| (std::mem::take(&mut i.events), std::mem::replace(&mut i.modifiers, modifiers)));
     let mut raw = egui::RawInput { events, ..Default::default() };
-    clipboard_keys(ctx, typing, &mut raw);
     // A held Enter commits nothing, as in the main window (`answer_keys::begin_pass`).
     raw.events.retain(|e| typing || !matches!(e, egui::Event::Key { key: Key::Enter, pressed: true, repeat: true, .. }));
+    clipboard_keys(ctx, typing, &mut raw);
     ctx.input_mut(|i| i.events = raw.events);
     handle(app, ctx);
     ctx.input_mut(|i| {
@@ -481,12 +482,12 @@ pub fn handle(app: &mut LocalRasterApp, ctx: &egui::Context) {
     }
 }
 
-fn preflight_keys(app: &mut LocalRasterApp, ctx: &egui::Context) -> bool {
 /// Whether a menu or another popup is open over the window: one of egui's, or one the canvas draws by itself.
 fn menu_open(app: &LocalRasterApp, ctx: &egui::Context) -> bool {
     egui::Popup::is_any_open(ctx) || app.ui.canvas_tool_menu.is_some() || app.ui.layer_menu.is_some() || app.ui.brush_mode_menu.is_some()
 }
 
+fn preflight_keys(app: &mut LocalRasterApp, ctx: &egui::Context) -> bool {
     // A held tool letter released: a temporary tool gives the previous one back (#2672).
     crate::spring_tools::tick(app, ctx);
     if crate::canvas::cancel_mixer_on_context_change(app, ctx) {
@@ -533,12 +534,12 @@ fn menu_open(app: &LocalRasterApp, ctx: &egui::Context) -> bool {
     if app.ui.canvas_tool_menu.as_ref().is_some_and(|m| m.text || m.crop.is_some()) {
         return false;
     }
-    let symmetry_editing = app.ui.symmetry_transform.is_some();
     // And any other menu opened with the mouse: it takes no focus, so its plain keys would act on the document behind it
     // (Delete, a tool's letter, a digit). A command runs, as with the menus of the menu bar.
     if menu_open(app, ctx) && !ctx.input(|i| i.modifiers.command || i.modifiers.ctrl) {
         return false;
     }
+    let symmetry_editing = app.ui.symmetry_transform.is_some();
     crate::symmetry_ui::track(app, ctx);
     if symmetry_editing && (app.ui.symmetry_transform.is_none() || egui::Popup::is_any_open(ctx)) {
         return false;

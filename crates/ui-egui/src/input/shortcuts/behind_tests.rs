@@ -1,4 +1,5 @@
-//! Keys with something over the document that isn't a dialog of the app: a menu opened with the mouse, which has no focus.
+//! Keys with something over the document that isn't a dialog of the app: a menu opened with the mouse, which has no focus,
+//! and the card of an update.
 
 use egui::{Event, Modifiers};
 use egui_kittest::Harness;
@@ -91,4 +92,120 @@ fn keys_do_nothing_behind_a_menu_of_the_canvas() {
         h.run_steps(3);
         assert_eq!(layers(&h), 3, "{what}: Ctrl+J");
     }
+}
+
+fn offer(h: &mut App) {
+    let release = craft_update::Release { tag: "v99.0.0".into(), html_url: "https://example.invalid/v99.0.0".into(), ..Default::default() };
+    let updater = h.state_mut().updates_rt.updater.as_mut().unwrap();
+    updater.offer_without_a_pause(release);
+    assert!(updater.prompt_open());
+    h.run_steps(3);
+    h.get_by_label("LATER");
+}
+
+fn close_the_card(h: &mut App) {
+    h.get_by_label("LATER").click();
+    h.run_steps(4);
+    assert!(h.query_by_label("LATER").is_none());
+}
+
+#[test]
+fn keys_do_nothing_behind_the_card_of_an_update() {
+    let mut h = harness();
+    offer(&mut h);
+    assert_keys_stop(&mut h, "the card");
+    // What a floating panel's own window did not use runs in this one, which the card covers.
+    let ctx = h.ctx.clone();
+    for key in [Key::Delete, Key::B] {
+        let event = Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
+        handle_forwarded(h.state_mut(), &ctx, vec![event], Modifiers::NONE);
+    }
+    h.run_steps(2);
+    assert_eq!((layers(&h), h.state().ui.tool), (2, Tool::RectMarquee), "keys from the window of a panel");
+
+    close_the_card(&mut h);
+    press(&mut h, Key::Delete);
+    assert_eq!(layers(&h), 1, "with the card gone the key is the document's again");
+}
+
+#[test]
+fn text_stays_out_of_the_layer_behind_the_card_and_goes_on_after_it() {
+    let mut h = harness();
+    let layer = h.state_mut().run("type.create", json!({"x": 20, "y": 80, "text": "a", "size": 40})).unwrap()["layer"].as_u64().unwrap();
+    h.state_mut().ui.tool = Tool::Type;
+    h.state_mut().ui.text_edit = Some(crate::state::TextEdit {
+        layer,
+        document: None,
+        caret: 1,
+        anchor: 1,
+        session: "card".into(),
+        created: false,
+        mask: false,
+        dragging: false,
+        resize: None,
+        preedit: None,
+    });
+    h.run_steps(2);
+    let text = |h: &App| match &h.state().session.active().unwrap().doc.layer(localraster_doc::LayerId(layer)).unwrap().content {
+        localraster_doc::LayerContent::Text(t) => t.text.clone(),
+        _ => panic!("not text"),
+    };
+    offer(&mut h);
+    h.event(Event::Text("x".into()));
+    press(&mut h, Key::Backspace);
+    assert_eq!(text(&h), "a");
+    assert!(h.state().ui.text_edit.is_some(), "the text is still being edited");
+
+    close_the_card(&mut h);
+    h.event(Event::Text("b".into()));
+    h.run_steps(2);
+    assert_eq!(text(&h), "ab");
+}
+
+/// Tab hides the panels, except under a card: there it walks the buttons.
+#[test]
+fn tab_reaches_the_card() {
+    let mut h = harness();
+    offer(&mut h);
+    let panels = h.state().ui.panels.dock;
+    press(&mut h, Key::Tab);
+    press(&mut h, Key::Tab);
+    assert_eq!(h.state().ui.panels.dock, panels, "Tab hid the panels behind the card");
+    let focused = h.ctx.memory(|m| m.focused()).expect("Tab focuses a button of the card");
+    let layer = h.ctx.read_response(focused).unwrap().layer_id;
+    assert_eq!(Some(layer), h.ctx.memory(|m| m.top_modal_layer()), "the focus is behind the card");
+}
+
+/// The key of the Hand tool held as the card comes up: nothing is held behind it.
+#[test]
+fn a_tool_held_with_a_key_ends_under_the_card() {
+    let mut h = harness();
+    h.key_down(Key::Space);
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    assert!(crate::hold_keys::held_tool(h.state(), &ctx).is_some());
+    offer(&mut h);
+    assert_eq!(crate::hold_keys::held_tool(h.state(), &ctx), None);
+}
+
+/// The card takes the focus from the field: the name goes on where it was, with nothing committed meanwhile.
+#[test]
+fn the_name_of_a_layer_goes_on_after_the_card() {
+    let mut h = harness();
+    let layer = h.state().session.active().unwrap().active_layer.unwrap().0;
+    let name = |h: &App| h.state().session.active().unwrap().doc.layer(localraster_doc::LayerId(layer)).unwrap().name.clone();
+    crate::layer_row_ui::start_rename(&h.ctx, layer, "Ink");
+    h.run_steps(3);
+    h.event(Event::Text("Sk".into()));
+    h.run_steps(2);
+    offer(&mut h);
+    h.event(Event::Text("z".into()));
+    press(&mut h, Key::B);
+    assert_eq!((name(&h).as_str(), h.state().ui.tool), ("Ink", Tool::RectMarquee));
+
+    close_the_card(&mut h);
+    h.event(Event::Text("y".into()));
+    press(&mut h, Key::Enter);
+    assert_eq!(name(&h), "Sky");
+    assert!(crate::layer_row_ui::renaming(&h.ctx).is_none());
 }

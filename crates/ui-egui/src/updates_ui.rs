@@ -80,7 +80,24 @@ pub(crate) fn tick(app: &mut LocalRasterApp, ctx: &egui::Context) {
     }
 }
 
+/// Whether a card of the update covered the window in the last pass. The crate keeps the window's own keys from the app
+/// meanwhile; what gets to them another way asks here: keys from the window of a floating panel, a key held since before
+/// the card came up, a field that lost the focus to it.
+pub(crate) fn card_over(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(card_id())).unwrap_or(false) && ctx.memory(|m| m.top_modal_layer()).is_some()
+}
+
+fn card_id() -> egui::Id {
+    egui::Id::unique("update-card-over")
+}
+
 pub(crate) fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
+    show_cards(app, ctx);
+    let result = app.ui.updates_open && !matches!(check_status(&app.session.updates.status), craft_update::updater::Status::Idle);
+    ctx.data_mut(|d| d.insert_temp(card_id(), app.updates_rt.prompt_open() || result));
+}
+
+fn show_cards(app: &mut LocalRasterApp, ctx: &egui::Context) {
     let page = app.update_step(ctx, Updater::show_if);
     if let Some(url) = page {
         crate::links::open(app, ctx, &url);
