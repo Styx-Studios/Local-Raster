@@ -838,6 +838,111 @@ fn waiting_strokes_stay_with_their_document() {
     assert!(waiting(&mut app).is_empty());
 }
 
+/// Strokes of a layer, a mask or a channel that is gone don't count as waiting, as nobody could apply them; they are kept
+/// for Undo or Redo to bring back what they were drawn on.
+#[test]
+fn strokes_wait_only_for_what_is_still_in_the_document() {
+    type Step = fn(&mut LocalRasterApp);
+    fn run(app: &mut LocalRasterApp, id: &str, params: Value) {
+        app.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
+        app.sync_mask_targets();
+    }
+    let cases: [(&str, Step, Step, Value); 8] = [
+        ("a layer", |app| run(app, "layer.new.layer", json!({})), |app| run(app, "layer.delete", json!({})), json!("pixels")),
+        (
+            "a layer mask",
+            |app| {
+                run(app, "layer.layerMask.revealAll", json!({}));
+                app.ui.mask_target = true;
+            },
+            |app| run(app, "layer.layerMask.delete", json!({})),
+            json!("mask"),
+        ),
+        (
+            "an alpha channel",
+            |app| {
+                run(app, "channel.new", json!({"fill": "white"}));
+                run(app, "channel.target", json!({"channel": 0}));
+            },
+            |app| run(app, "channel.delete", json!({"channel": 0})),
+            json!({"channel": 0}),
+        ),
+        (
+            "the Quick Mask",
+            |app| run(app, "select.editInQuickMaskMode", json!({})),
+            |app| run(app, "select.editInQuickMaskMode", json!({})),
+            json!("quickMask"),
+        ),
+        (
+            "a colour channel",
+            |app| run(app, "channel.target", json!({"colors": [0, 2]})),
+            |app| run(app, "image.mode.grayscale", json!({})),
+            json!({"colors": [0, 2]}),
+        ),
+        (
+            "the colour channel chosen behind a mask",
+            |app| {
+                run(app, "layer.newAdjustmentLayer.invert", json!({}));
+                run(app, "channel.target", json!({"channel": "blue"}));
+            },
+            |app| run(app, "image.mode.grayscale", json!({})),
+            json!("mask"),
+        ),
+        (
+            "a filter mask",
+            |app| {
+                run(app, "layer.smartObjects.convertToSmartObject", json!({}));
+                run(app, "filter.blur.gaussianBlur", json!({"radius": 2}));
+                app.ui.filter_mask_target = app.session.active().unwrap().active_layer.map(|id| id.0);
+            },
+            |app| run(app, "layer.smartFilter.clearSmartFilters", json!({})),
+            json!("filterMask"),
+        ),
+        (
+            "a vector mask",
+            |app| {
+                run(app, "layer.vectorMask.revealAll", json!({}));
+                run(app, "channel.target", json!({"channel": "vectorMask"}));
+            },
+            |app| run(app, "layer.vectorMask.delete", json!({})),
+            json!("pixels"),
+        ),
+    ];
+    for (what, make, delete, paint) in cases {
+        let mut app = app();
+        app.ui.tool = Tool::Remove;
+        app.ui.tool_options.remove_after_each_stroke = false;
+        let doc = app.session.active().unwrap().doc.id;
+        make(&mut app);
+        remove_pending_add(&mut app, &[[12.0, 10.0, 1.0], [18.0, 10.0, 1.0]]);
+        assert_eq!(app.remove_pending_target.as_ref().map(|t| &t.paint), Some(&paint), "{what}");
+        assert!(remove_waits_for_enter(&app, doc), "{what}");
+        // Another document in front puts them away, and the target goes meanwhile.
+        app.run("file.new", json!({"width": 100, "height": 60})).unwrap();
+        assert!(!remove_pending_live(&mut app));
+        app.session.set_active(0);
+        delete(&mut app);
+        assert!(!remove_waits_for_enter(&app, doc) && !remove_waits(&app, doc), "{what} is gone, and its strokes still wait");
+        assert!(!remove_pending_live(&mut app) && matches!(remove_pending_apply(&mut app), Applied::Nothing), "{what}");
+        app.run("edit.undo", json!({})).unwrap();
+        assert!(remove_waits_for_enter(&app, doc), "{what} came back without its strokes");
+    }
+
+    // Redo brings a new layer back, and with it chosen its strokes are on the canvas again.
+    let mut app = app();
+    app.run("layer.new.layer", json!({})).unwrap();
+    app.ui.tool = Tool::Remove;
+    app.ui.tool_options.remove_after_each_stroke = false;
+    remove_pending_add(&mut app, &[[12.0, 10.0, 1.0], [18.0, 10.0, 1.0]]);
+    app.run("file.new", json!({"width": 100, "height": 60})).unwrap();
+    assert!(waiting(&mut app).is_empty());
+    app.session.set_active(0);
+    app.run("edit.undo", json!({})).unwrap();
+    assert!(waiting(&mut app).is_empty());
+    app.run("edit.redo", json!({})).unwrap();
+    assert_eq!(waiting(&mut app), [12.0]);
+}
+
 #[test]
 fn remove_strokes_waiting_are_dropped_when_the_tool_changes() {
     let mut app = app();

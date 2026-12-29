@@ -213,6 +213,31 @@ pub(crate) struct RemoveTarget {
     paint: Value,
 }
 
+impl RemoveTarget {
+    /// Whether what the strokes were drawn on is still in its document. What was deleted can't be chosen again, nor its
+    /// strokes applied, until Undo or Redo brings it back.
+    fn exists(&self, app: &LocalRasterApp) -> bool {
+        use localraster_engine::channel_cmds::{ChannelTarget, color_count};
+        let Some(doc) = app.session.documents().iter().map(|d| &d.doc).find(|doc| doc.id == self.doc) else { return false };
+        let layer = self.layer.and_then(|id| doc.layer(id));
+        let channel = match self.channel {
+            ChannelTarget::Alpha(i) => i < doc.channels.len(),
+            ChannelTarget::Color(i) => i < color_count(doc),
+            ChannelTarget::VectorMask => layer.is_some_and(|l| l.vector_mask.is_some()),
+            // The layer mask is what they paint, below.
+            ChannelTarget::Composite | ChannelTarget::LayerMask => true,
+        };
+        let painted = match self.paint.as_str() {
+            Some("mask") => layer.is_some_and(|l| l.mask.is_some()),
+            Some("filterMask") => layer.is_some_and(|l| matches!(&l.content, localraster_doc::LayerContent::Smart(smart) if !smart.smart_filters.is_empty())),
+            Some("quickMask") => doc.quick_mask.is_some(),
+            // Several colour channels, which a change of mode may take.
+            _ => localraster_engine::color_channels::explicit(&json!({"target": self.paint}), color_count(doc)).is_ok(),
+        };
+        self.layer.is_some() == layer.is_some() && channel && painted
+    }
+}
+
 fn remove_target(app: &LocalRasterApp) -> Option<RemoveTarget> {
     let st = app.session.active()?;
     Some(RemoveTarget { doc: st.doc.id, layer: st.active_layer, channel: st.channel_view.target, paint: crate::canvas::paint_target(app) })
@@ -391,10 +416,11 @@ pub(crate) fn removal_of(app: &LocalRasterApp, doc: localraster_doc::DocId) -> O
     app.remove_away.running.iter().find(|(_, s)| s.target.doc == doc).map(|(job, _)| *job)
 }
 
-/// [`remove_waits`], without the ones whose removal is running.
+/// [`remove_waits`], without the ones whose removal is running. Those of a layer, mask or channel that is gone don't count:
+/// nobody could apply them, and they would hold their document for good. They are kept, for Undo or Redo to bring it back.
 pub(crate) fn remove_waits_for_enter(app: &LocalRasterApp, doc: localraster_doc::DocId) -> bool {
     let front = app.remove_pending_target.as_ref().filter(|_| !app.remove_pending.is_empty());
-    front.into_iter().chain(app.remove_away.elsewhere.iter().map(|s| &s.target)).any(|target| target.doc == doc)
+    front.into_iter().chain(app.remove_away.elsewhere.iter().map(|s| &s.target)).any(|target| target.doc == doc && target.exists(app))
 }
 
 /// Drop every stroke that waits on `doc`, which is about to go; a removal still running is cancelled.

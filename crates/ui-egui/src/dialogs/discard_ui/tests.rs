@@ -927,6 +927,31 @@ fn a_yes_as_the_removal_is_cancelled_writes_nothing_without_the_strokes() {
     }
 }
 
+/// Strokes of a layer that is gone can't be applied: they hold neither the close nor an update, and wait for its return.
+#[test]
+fn strokes_of_a_layer_that_is_gone_hold_nothing() {
+    let ctx = egui::Context::default();
+    let (mut app, written) = app_with_a_waiting_stroke();
+    let doc = app.session.active().unwrap().doc.id;
+    assert!(crate::retouch_ui::remove_pending_cancel(&mut app));
+    app.run("layer.new.layer", json!({})).unwrap();
+    crate::retouch_ui::remove_pending_add(&mut app, &[[30.0, 30.0, 1.0], [40.0, 30.0, 1.0]]);
+    // Put away by the document in front, then the layer goes.
+    app.session.set_active(0);
+    assert!(!crate::retouch_ui::remove_pending_live(&mut app));
+    app.session.set_active(1);
+    app.run("layer.delete", json!({})).unwrap();
+    let st = app.session.active_mut().unwrap();
+    st.saved_revision = st.revision;
+    assert!(!crate::retouch_ui::remove_waits(&app, doc), "the strokes wait for a layer that is gone");
+    assert!(!app.has_unsaved_work() && !press_the_x(&mut app) && app.discard.is_none());
+    // With a change to save, Yes saves it.
+    app.run("edit.fill", json!({"color": "#ff0000"})).unwrap();
+    assert!(press_the_x(&mut app));
+    answer_control(&mut app, &ctx, "save").unwrap();
+    assert!(app.allow_close && written.borrow().len() == 1, "{:?}", inspect(&app));
+}
+
 /// Work that ends once `gate` opens, on the document in front, which it then changes with `end`.
 fn work_running(
     app: &mut LocalRasterApp,
