@@ -822,7 +822,18 @@ fn waiting_strokes_stay_with_their_document() {
     assert_eq!(waiting(&mut app), [12.0]);
     app.session.set_active(1);
     assert!(waiting(&mut app).is_empty());
+    let doc = app.session.documents()[0].doc.id;
+    assert!(remove_waits(&app, doc));
     app.session.close(0);
+    app.session.set_active(0);
+    assert!(waiting(&mut app).is_empty() && !remove_waits(&app, doc), "they went with it");
+
+    // Dropped from another tab, they don't come back.
+    let mut app = app_with_a_waiting_stroke();
+    let doc = app.session.active().unwrap().doc.id;
+    app.run("file.new", json!({"width": 100, "height": 60})).unwrap();
+    assert!(waiting(&mut app).is_empty());
+    remove_drop(&mut app, doc);
     app.session.set_active(0);
     assert!(waiting(&mut app).is_empty());
 }

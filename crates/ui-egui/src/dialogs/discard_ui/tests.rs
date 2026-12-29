@@ -984,7 +984,9 @@ fn the_question_about_the_next_document_does_not_say_what_went_wrong_with_this_o
     app.run("file.new", json!({"width": 8, "height": 8})).unwrap();
     make_dirty(&mut app, 2);
     assert!(press_the_x(&mut app));
+    show_once(&mut app, &ctx);
     answer_control(&mut app, &ctx, "save").unwrap();
+    assert_eq!(app.discard.as_ref().unwrap().focused, None, "the question that comes back takes the focus again");
     let error = |app: &LocalRasterApp| inspect(app).unwrap()["fields"].get("error").cloned();
     assert!(error(&app).is_some());
     answer_control(&mut app, &ctx, "dontSave").unwrap();
