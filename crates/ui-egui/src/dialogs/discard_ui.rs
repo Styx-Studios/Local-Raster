@@ -238,12 +238,15 @@ fn advance(app: &mut LocalRasterApp, ctx: &egui::Context) {
 /// the document, or not yet, when [`show`] goes on once the work ends.
 fn apply_strokes(app: &mut LocalRasterApp, doc: DocId) -> bool {
     while crate::retouch_ui::remove_waits(app, doc) {
-        // Work already running holds the document: it ends first, with the strokes where they are.
-        let (job, ours) = match app.session.job_on(doc) {
-            Some(running) => (running.id, false),
+        // Work already running holds the document: it ends first, with the strokes where they are. A removal just cancelled
+        // is no longer a job, and gives its strokes back once its end is told.
+        let running = app.session.job_on(doc).map(|job| job.id).or_else(|| crate::retouch_ui::removal_of(app, doc));
+        let (job, ours) = match running {
+            Some(job) => (job, false),
             None => match crate::retouch_ui::remove_pending_apply(app) {
                 Applied::Done => continue,
-                Applied::Nothing => return true,
+                // They wait and can't be applied: the question stays.
+                Applied::Nothing => return false,
                 Applied::Started(job) => (job, true),
                 Applied::Refused(why) => {
                     ask_again(app, not_applied(&why));

@@ -897,6 +897,36 @@ fn the_end_of_a_save_does_not_answer_for_strokes_that_wait() {
     assert!(lost.is_empty(), "closed without the strokes: {lost:#?}");
 }
 
+/// A cancelled removal is off the list of jobs before the app hears of it: a Yes in between has strokes to wait for.
+#[test]
+fn a_yes_as_the_removal_is_cancelled_writes_nothing_without_the_strokes() {
+    let ctx = egui::Context::default();
+    for by_the_answer in [true, false] {
+        let (mut app, written) = app_with_a_waiting_stroke();
+        app.background_jobs = true;
+        let doc = app.session.active().unwrap().doc.id;
+        if by_the_answer {
+            assert!(press_the_x(&mut app));
+            answer_control(&mut app, &ctx, "save").unwrap();
+        } else {
+            assert!(crate::retouch_ui::remove_pending_commit(&mut app));
+            assert!(press_the_x(&mut app));
+        }
+        let job = app.session.job_on(doc).unwrap().id;
+        assert!(app.session.cancel_job(job));
+        answer_control(&mut app, &ctx, "save").unwrap();
+        assert!(written.borrow().is_empty() && !app.allow_close, "written without the strokes (removal of the answer: {by_the_answer})");
+        frames_until(&mut app, &ctx, |app| app.discard.as_ref().is_none_or(|p| p.held.is_none()));
+        assert!(app.discard.is_some() && !app.allow_close && written.borrow().is_empty() && strokes_wait(&mut app));
+        let error = inspect(&app).unwrap()["fields"]["error"].clone();
+        assert!(error.as_str().is_some_and(|e| e.contains("Cancelled")), "{error}");
+        // The question is not stuck.
+        answer_control(&mut app, &ctx, "save").unwrap();
+        frames_until(&mut app, &ctx, |app| app.allow_close);
+        assert_eq!((removals(&app), written.borrow().len()), (1, 1));
+    }
+}
+
 /// Work that ends once `gate` opens, on the document in front, which it then changes with `end`.
 fn work_running(
     app: &mut LocalRasterApp,

@@ -383,7 +383,12 @@ fn tint(app: &mut LocalRasterApp, entry: &Value) {
 
 /// Whether Remove strokes of `doc` are not in it yet, though it may look saved: they wait for Enter, or for their removal.
 pub(crate) fn remove_waits(app: &LocalRasterApp, doc: localraster_doc::DocId) -> bool {
-    remove_waits_for_enter(app, doc) || app.remove_away.running.iter().any(|(_, s)| s.target.doc == doc)
+    remove_waits_for_enter(app, doc) || removal_of(app, doc).is_some()
+}
+
+/// The removal that took the strokes of `doc` and whose end was not told yet ([`remove_ended`]).
+pub(crate) fn removal_of(app: &LocalRasterApp, doc: localraster_doc::DocId) -> Option<JobId> {
+    app.remove_away.running.iter().find(|(_, s)| s.target.doc == doc).map(|(job, _)| *job)
 }
 
 /// [`remove_waits`], without the ones whose removal is running.
