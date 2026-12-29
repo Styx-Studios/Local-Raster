@@ -4767,3 +4767,4 @@ cameraRaw	White Balance: As Shot	Vitbalans: som tagen
 	Save or close your documents first; the update restarts the app.	Spara eller stäng dina dokument först; uppdateringen startar om appen.
 	Wait for the work in progress to finish first; the update restarts the app.	Vänta först tills det pågående arbetet är klart; uppdateringen startar om appen.
 	The strokes to remove were not applied: {error}	Penseldragen att ta bort tillämpades inte: {error}
+	they were drawn on another layer or channel than the one selected now	de ritades på ett annat lager eller en annan kanal än den som är vald nu

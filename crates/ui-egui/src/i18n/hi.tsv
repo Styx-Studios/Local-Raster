@@ -599,3 +599,4 @@ cameraRaw	Yellow	पीला
 	Save or close your documents first; the update restarts the app.	पहले अपने दस्तावेज़ सहेजें या बंद करें; अपडेट ऐप को फिर से शुरू करता है।
 	Wait for the work in progress to finish first; the update restarts the app.	पहले चल रहे काम के पूरा होने की प्रतीक्षा करें; अपडेट ऐप को फिर से शुरू करता है।
 	The strokes to remove were not applied: {error}	हटाए जाने वाले स्ट्रोक लागू नहीं हुए: {error}
+	they were drawn on another layer or channel than the one selected now	वे अभी चुनी गई लेयर या चैनल के बजाय किसी दूसरी लेयर या चैनल पर बनाए गए थे

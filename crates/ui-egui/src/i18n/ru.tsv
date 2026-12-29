@@ -4711,3 +4711,4 @@ shape	Appearance	Оформление
 	Save or close your documents first; the update restarts the app.	Сначала сохраните или закройте документы; обновление перезапустит приложение.
 	Wait for the work in progress to finish first; the update restarts the app.	Сначала дождитесь завершения текущей работы; обновление перезапустит приложение.
 	The strokes to remove were not applied: {error}	Штрихи к удалению не применены: {error}
+	they were drawn on another layer or channel than the one selected now	они нарисованы на другом слое или канале, а не на выбранном сейчас

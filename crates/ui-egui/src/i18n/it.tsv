@@ -4626,3 +4626,4 @@ smartSvg	AI/PDF/EPS contents will be edited as SVG. Saving replaces the embedded
 	Save or close your documents first; the update restarts the app.	Salva o chiudi prima i tuoi documenti; l’aggiornamento riavvia l’app.
 	Wait for the work in progress to finish first; the update restarts the app.	Attendi prima la fine del lavoro in corso; l’aggiornamento riavvia l’app.
 	The strokes to remove were not applied: {error}	I tratti da rimuovere non sono stati applicati: {error}
+	they were drawn on another layer or channel than the one selected now	sono stati disegnati su un livello o un canale diverso da quello selezionato ora

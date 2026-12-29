@@ -4769,3 +4769,4 @@ cameraRaw	White Balance: As Shot	Hvitbalanse: som fotografert
 	Save or close your documents first; the update restarts the app.	Lagre eller lukk dokumentene dine først; oppdateringen starter appen på nytt.
 	Wait for the work in progress to finish first; the update restarts the app.	Vent til arbeidet som pågår, er ferdig først; oppdateringen starter appen på nytt.
 	The strokes to remove were not applied: {error}	Strøkene som skal fjernes, ble ikke brukt: {error}
+	they were drawn on another layer or channel than the one selected now	de ble tegnet på et annet lag eller en annen kanal enn den som er valgt nå

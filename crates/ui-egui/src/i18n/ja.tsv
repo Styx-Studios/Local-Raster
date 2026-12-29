@@ -4192,3 +4192,4 @@ smartSvg	AI/PDF/EPS contents will be edited as SVG. Saving replaces the embedded
 	Save or close your documents first; the update restarts the app.	先にドキュメントを保存するか閉じてください。アップデートするとアプリが再起動します。
 	Wait for the work in progress to finish first; the update restarts the app.	先に進行中の処理が終わるまでお待ちください。アップデートするとアプリが再起動します。
 	The strokes to remove were not applied: {error}	削除するストロークは適用されませんでした: {error}
+	they were drawn on another layer or channel than the one selected now	現在選択しているものとは別のレイヤーまたはチャンネルに描かれています

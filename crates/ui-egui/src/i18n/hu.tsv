@@ -4434,3 +4434,4 @@ smartSvg	AI/PDF/EPS contents will be edited as SVG. Saving replaces the embedded
 	Save or close your documents first; the update restarts the app.	Először mentse vagy zárja be a dokumentumait; a frissítés újraindítja az alkalmazást.
 	Wait for the work in progress to finish first; the update restarts the app.	Először várja meg, amíg a folyamatban lévő munka befejeződik; a frissítés újraindítja az alkalmazást.
 	The strokes to remove were not applied: {error}	Az eltávolítandó ecsetvonások nem lettek alkalmazva: {error}
+	they were drawn on another layer or channel than the one selected now	nem a most kijelölt rétegen vagy csatornán készültek

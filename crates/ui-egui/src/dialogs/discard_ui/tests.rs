@@ -952,6 +952,25 @@ fn strokes_of_a_layer_that_is_gone_hold_nothing() {
     assert!(app.allow_close && written.borrow().len() == 1, "{:?}", inspect(&app));
 }
 
+/// Why the strokes were not applied is said in the language of the interface.
+#[test]
+fn the_reason_for_another_layer_is_translated() {
+    let ctx = egui::Context::default();
+    let lang = crate::i18n::Lang::from_code("pt-br").unwrap();
+    let why = |lang| {
+        crate::i18n::with_language(lang, || {
+            let (mut app, _) = app_with_a_waiting_stroke();
+            assert!(press_the_x(&mut app));
+            app.run("layer.new.layer", json!({})).unwrap();
+            answer_control(&mut app, &ctx, "save").unwrap();
+            inspect(&app).unwrap()["fields"]["error"].as_str().unwrap().to_owned()
+        })
+    };
+    let (english, portuguese) = (why(crate::i18n::Lang::EN), why(lang));
+    assert!(english.contains("another layer or channel"), "{english}");
+    assert!(portuguese.starts_with("Os traços a remover não foram aplicados: ") && !portuguese.contains("another layer"), "{portuguese}");
+}
+
 /// Work that ends once `gate` opens, on the document in front, which it then changes with `end`.
 fn work_running(
     app: &mut LocalRasterApp,

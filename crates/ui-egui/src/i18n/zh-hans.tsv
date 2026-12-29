@@ -3204,3 +3204,4 @@ smartSvg	AI/PDF/EPS contents will be edited as SVG. Saving replaces the embedded
 	Save or close your documents first; the update restarts the app.	请先存储或关闭文档；更新会重新启动应用。
 	Wait for the work in progress to finish first; the update restarts the app.	请先等待正在进行的工作完成；更新会重新启动应用。
 	The strokes to remove were not applied: {error}	待移除的描边未应用：{error}
+	they were drawn on another layer or channel than the one selected now	它们绘制在其他图层或通道上，而不是当前所选的图层或通道
