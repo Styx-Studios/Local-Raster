@@ -362,8 +362,13 @@ fn close_after_saves(app: &mut LocalRasterApp, ctx: &egui::Context) {
     }
 }
 
+/// The modal of [`dialog`].
+fn progress_id() -> egui::Id {
+    egui::Id::unique("job-progress")
+}
+
 /// Per frame: apply finished jobs and react to them; keep frames coming while jobs run; Esc
-/// cancels the job in view.
+/// cancels the job in view, unless a question is up over its progress.
 pub fn tick(app: &mut LocalRasterApp, ctx: &egui::Context) {
     for e in app.session.poll_jobs() {
         on_event(app, ctx, e);
@@ -383,6 +388,7 @@ pub fn tick(app: &mut LocalRasterApp, ctx: &egui::Context) {
     if let Some(job) = job_in_view(app)
         && !ctx.text_edit_focused()
         && !crate::zoom_field::editing(ctx)
+        && !crate::answer_keys::covered(ctx, progress_id())
         && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
     {
         cancel(app, job.id);
@@ -749,7 +755,9 @@ pub fn dialog(app: &mut LocalRasterApp, ctx: &egui::Context) {
     let t = Tokens::get(ctx);
     let mut cancel_it = false;
     // Photoshop doesn't dim the window behind its progress dialog either.
-    let modal = egui::Modal::new(egui::Id::unique("job-progress")).backdrop_color(Color32::from_black_alpha(36)).show(ctx, |ui| {
+    let turn = crate::answer_keys::asking(ctx, progress_id());
+    let modal = egui::Modal::new(progress_id()).backdrop_color(Color32::from_black_alpha(36)).show(ctx, |ui| {
+        crate::answer_keys::hush(ui, turn);
         ui.set_width(360.0);
         ui.label(RichText::new(tl!(&j.label)).font(crate::theme::semibold(15.0)));
         ui.add_space(4.0);

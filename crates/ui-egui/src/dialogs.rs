@@ -249,12 +249,12 @@ fn show_modal<T>(
     id: egui::Id,
     resizable: Option<(egui::Vec2, egui::Vec2, egui::Vec2)>,
     fixed: Option<egui::Vec2>,
-    interactive: bool,
+    live: bool,
     contents: impl FnOnce(&mut egui::Ui) -> T,
 ) -> egui::ModalResponse<T> {
     modal.show(ctx, |ui| {
         // Disable the entire older modal, including its resize grip, not just its body.
-        if !interactive {
+        if !live {
             ui.disable();
         }
         if let Some(size) = fixed {
@@ -583,17 +583,16 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
             crate::i18n::current()
         };
         let _language = crate::i18n::language_scope(lang);
-        let interactive = top == Some(d.id);
+        let live = top == Some(d.id);
         let mut fields = d.fields.clone();
         let mut outcome: Option<bool> = None; // Some(true)=OK, Some(false)=Cancel
         let mut apply_requested = false;
         let title = display_title(&d);
         let id = egui::Id::unique(("dialog", d.id));
-        // The question that takes the keys: the ↩ that raised it (a palette command, a locked layer's Free Transform being
-        // committed) is not its answer.
-        if interactive {
-            answer_keys::asking(ctx, id);
-        }
+        // The ↩ that raised it (a palette command, a locked layer's Free Transform being committed) is not its answer, and
+        // with a question drawn elsewhere over it ("Save changes?", the options of a save) it takes no key at all.
+        let turn = if live { answer_keys::asking(ctx, id) } else { answer_keys::Turn::Covered };
+        let interactive = turn != answer_keys::Turn::Covered;
         // Opens where the same dialog was last left (centred the first time), then its top-left
         // stays put (offset from the window's top-left, moved by dragging the title bar; view
         // state only, so egui memory): a dialog whose body grows, like Layer Style switching
@@ -613,7 +612,7 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
         // area that is pressed or wasn't drawn the frame before), which left a greyed-out dialog
         // in front and the live one unreachable behind it. Raise the live one only then: every
         // frame would also cover its own popups.
-        if interactive && older_dialog_above(ctx, area.layer(), &app.ui.dialogs) {
+        if live && older_dialog_above(ctx, area.layer(), &app.ui.dialogs) {
             ctx.move_to_top(area.layer());
         }
         let color_picker = crate::color_picker_ui::owns(&fields);
@@ -622,7 +621,7 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
             modal = modal.frame(egui::Frame::popup(&ctx.global_style()).inner_margin(16));
         }
         // Tab / ⇧Tab walk the topmost dialog's text fields, not every widget (field_tab.rs).
-        let tab = if top == Some(d.id) && !egui::Popup::is_any_open(ctx) { crate::field_tab::take_step(ctx) } else { 0 };
+        let tab = if interactive && !egui::Popup::is_any_open(ctx) { crate::field_tab::take_step(ctx) } else { 0 };
         // Photoshop doesn't dim the window behind dialogs: previews must be judged at true contrast.
         let web = fields.contains_key("__web");
         let web_popup_open = web && egui::Popup::is_any_open(ctx);
@@ -642,7 +641,10 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
         let mut given = None;
         let fixed = (d.kind == DialogKind::LayerStyle)
             .then(|| egui::vec2(800.0, 550.0).min((ctx.content_rect().size() - egui::vec2(40.0, 40.0)).max(egui::vec2(640.0, 360.0))));
-        let modal = show_modal(modal, ctx, id, resize, fixed, interactive, |ui| {
+        let modal = show_modal(modal, ctx, id, resize, fixed, live, |ui| {
+            if live {
+                answer_keys::hush(ui, turn);
+            }
             sizing = ui.is_sizing_pass();
             let available = ui.available_size();
             given = Some(available);

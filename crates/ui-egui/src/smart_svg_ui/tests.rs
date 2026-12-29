@@ -140,6 +140,34 @@ fn svg_source_without_svg_filename_still_opens_editor_choice() {
     assert!(calls.borrow().is_empty());
 }
 
+/// An error over the choice of the editor is the one that hears the keys.
+#[test]
+fn the_choice_hears_nothing_behind_an_error() {
+    for key in [egui::Key::Enter, egui::Key::Escape] {
+        let (app, _, calls) = fixture();
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(900.0, 700.0)).build_ui_state(
+            |ui, app| {
+                crate::dialogs::show(app, ui.ctx());
+                show(app, ui.ctx());
+            },
+            app,
+        );
+        LocalRasterApp::setup_context(&h.ctx, Default::default());
+        h.run_steps(1);
+        open(h.state_mut());
+        h.run_steps(3);
+        h.state_mut().ui.open_dialog(crate::state::DialogKind::Error, json!({"message": "No."}).as_object().cloned().unwrap());
+        h.run_steps(4);
+        h.key_press(key);
+        h.run_steps(3);
+        assert!(h.state().ui.dialogs.is_empty(), "{key:?}: the error is read");
+        assert!(h.state().smart_svg.modal_open() && calls.borrow().is_empty(), "{key:?} answered the choice behind it");
+        h.key_press(key);
+        h.run_steps(3);
+        assert!(!h.state().smart_svg.modal_open(), "{key:?}: with the error gone it is the choice's");
+    }
+}
+
 #[test]
 fn prompt_and_escape_never_launch_or_change_document() {
     let (mut app, _, calls) = fixture();

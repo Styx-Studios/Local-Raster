@@ -260,8 +260,9 @@ pub(crate) fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
     let mut choose = false;
     let mut stop = false;
     let running = app.smart_svg.editing.iter().any(|edit| edit.target.doc == pending.target.doc && edit.target.contents_id == pending.target.contents_id);
-    crate::answer_keys::asking(ctx, egui::Id::unique("smart-svg-editor"));
+    let turn = crate::answer_keys::asking(ctx, egui::Id::unique("smart-svg-editor"));
     let modal = egui::Modal::new(egui::Id::unique("smart-svg-editor")).show(ctx, |ui| {
+        crate::answer_keys::hush(ui, turn);
         let tokens = crate::theme::Tokens::get(ctx);
         ui.set_max_width(470.0);
         ui.label(
@@ -322,9 +323,9 @@ pub(crate) fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
             cancel = crate::widgets::secondary_button(ui, "Cancel", 84.0).clicked();
         });
     });
-    let owns_keys = modal.is_top_modal || ctx.memory(|memory| memory.top_modal_layer().is_none());
+    let owns_keys = turn != crate::answer_keys::Turn::Covered;
     cancel |=
-        modal.should_close() || (owns_keys && !modal.any_popup_open && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)));
+        owns_keys && (modal.should_close() || (!modal.any_popup_open && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))));
     if stop || cancel {
         if stop && let Some(pending) = app.smart_svg.pending.as_ref() {
             app.smart_svg.editing.retain(|edit| edit.target.doc != pending.target.doc || edit.target.contents_id != pending.target.contents_id);

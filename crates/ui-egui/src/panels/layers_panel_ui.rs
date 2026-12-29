@@ -253,15 +253,16 @@ fn options_body(ui: &mut Ui, draft: &mut LayersPanelOptions) {
 pub fn show_dialog(app: &mut LocalRasterApp, ctx: &Context) {
     let Some(mut dialog) = app.ui.layers_panel_dialog.take() else { return };
     let mut confirmed = false;
-    let mut cancelled = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    let turn = crate::answer_keys::asking(ctx, egui::Id::unique("layers-panel-options-modal"));
+    let mut cancelled = turn == crate::answer_keys::Turn::Ours && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
     let title = match &dialog {
         LayersPanelDialog::PanelOptions(_) => tl!("Layers Panel Options"),
         LayersPanelDialog::NewLayer(_) => tl!("New Layer"),
         LayersPanelDialog::NewGroup(_) => tl!("New Group"),
         LayersPanelDialog::LockLayers { .. } => tl!("Lock Layers"),
     };
-    crate::answer_keys::asking(ctx, egui::Id::unique("layers-panel-options-modal"));
     egui::Modal::new(egui::Id::unique("layers-panel-options-modal")).show(ctx, |ui| {
+        crate::answer_keys::hush(ui, turn);
         ui.set_width(if matches!(dialog, LayersPanelDialog::PanelOptions(_)) { 480.0 } else { 380.0 });
         ui.horizontal(|ui| {
             ui.heading(title);

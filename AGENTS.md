@@ -133,6 +133,11 @@ within the 15 seconds is a crash, and the first process shows the dialog for it 
   nothing. `answer_keys` is the one rule. A new question calls `asking` right before it is drawn and reads Enter through
   `pressed` or `take`, never `key_pressed` or `consume_key`, which count the repeats. `begin_pass` also drops the Enter that a
   system file dialog left down.
+- **Two questions at once**: only the one painted on top hears the keyboard, Esc and Tab included. `asking` answers with a
+  `Turn`: a question reads its keys, and Esc through `should_close`, only on `Ours`, and calls `hush` first thing in its
+  modal, so its focused button isn't pressed either. Drawing order doesn't tell who is on top: egui raises a modal when it
+  comes up, so "Save changes?" is over the dialog it finds open and an error is over "Save changes?". The job progress asks
+  `covered` before it takes Esc. A new modal must call `asking`, or the ones behind it hear one more key.
 - **A menu opened with the mouse** has no focus: `menu_open` in `shortcuts.rs` keeps plain keys from the document behind any
   popup, and a menu the canvas draws by itself needs its line there. Commands with Ctrl run.
 - **The card of an update** keeps the keys of the main window from the app (`craft-update`). What reaches the app another way

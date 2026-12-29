@@ -176,6 +176,19 @@ fn tab_reaches_the_card() {
     assert_eq!(Some(layer), h.ctx.memory(|m| m.top_modal_layer()), "the focus is behind the card");
 }
 
+/// The card over a dialog of the app: its Esc closes nothing else.
+#[test]
+fn a_dialog_behind_the_card_hears_nothing() {
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    crate::menus::invoke(h.state_mut(), &ctx, "file.fileInfo", json!({})).unwrap();
+    h.run_steps(4);
+    offer(&mut h);
+    press(&mut h, Key::Escape);
+    assert!(h.query_by_label("LATER").is_none(), "Esc is the card's Later");
+    assert_eq!(h.state().ui.dialogs.len(), 1, "Esc");
+}
+
 /// The key of the Hand tool held as the card comes up: nothing is held behind it.
 #[test]
 fn a_tool_held_with_a_key_ends_under_the_card() {

@@ -45,8 +45,9 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
     let Some(p) = &mut app.tiff_options else { return };
     let (mut ok, mut cancel) = (false, false);
     let (mut discard, mut dont_ask) = (p.discard_layers, p.dont_ask_again);
-    crate::answer_keys::asking(ctx, egui::Id::unique("tiff-options"));
+    let turn = crate::answer_keys::asking(ctx, egui::Id::unique("tiff-options"));
     let modal = egui::Modal::new(egui::Id::unique("tiff-options")).show(ctx, |ui| {
+        crate::answer_keys::hush(ui, turn);
         ui.set_max_width(420.0);
         ui.label(egui::RichText::new(tl!("TIFF Options")).font(crate::theme::semibold(15.0)));
         ui.add_space(4.0);
@@ -63,11 +64,12 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
             cancel = crate::widgets::secondary_button(ui, tl!("Cancel"), 84.0).clicked();
         });
     });
-    cancel |= modal.should_close();
+    let ours = turn == crate::answer_keys::Turn::Ours;
+    cancel |= ours && modal.should_close();
     p.discard_layers = discard;
     p.dont_ask_again = dont_ask;
     // A focused button takes Enter as its click without consuming the key: Enter on Cancel cancels.
-    if ok || (!cancel && crate::answer_keys::take(ctx, egui::Key::Enter)) {
+    if ok || (ours && !cancel && crate::answer_keys::take(ctx, egui::Key::Enter)) {
         let Some(p) = app.tiff_options.take() else { return };
         if p.dont_ask_again {
             app.session.edit_prefs(|prefs| prefs.file_handling.ask_before_saving_layered_tiff = false);

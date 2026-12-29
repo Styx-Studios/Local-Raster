@@ -9,6 +9,9 @@
 //!
 //! So a question takes a key only from the pass after the one that first showed it ([`asking`]), only when it goes down
 //! ([`pressed`], [`take`]), and never the one a file dialog left behind ([`begin_pass`]).
+//!
+//! Questions pile up too: "Save changes?" over a dialog, an error over that. Each is drawn by its own code and egui keeps
+//! no key from the ones behind, so [`asking`] tells each one whether it is the one on top.
 
 use std::collections::HashMap;
 
@@ -62,22 +65,74 @@ pub(crate) fn begin_pass(ctx: &egui::Context, file_dialog_open: bool, typing: bo
     ctx.data_mut(|d| d.insert_temp(id, from));
 }
 
-/// Called right before `question` is drawn, in every pass that draws it. True when an earlier pass showed it. When none
-/// did, the Enter and Space of this pass belong to whatever put it up, and nothing drawn from here on gets them. The repeats
-/// of a held one click none of its buttons.
-pub(crate) fn asking(ctx: &egui::Context, question: egui::Id) -> bool {
+/// Whether a question hears the keyboard in this pass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Turn {
+    /// Nobody has seen it yet.
+    New,
+    /// Another question is over it: every key is that one's.
+    Covered,
+    /// It is on the screen with nothing over it.
+    Ours,
+}
+
+/// The questions drawn, by the id of their modal: the last pass of each, and what it asked.
+type Shown = HashMap<egui::Id, (u64, egui::Id)>;
+
+fn shown_id() -> egui::Id {
+    egui::Id::unique("answer-keys-shown")
+}
+
+/// Whether the person sees another question over the one of `modal`, as of the last pass; with `modal` not on the screen,
+/// whether there is any other. The order is the one egui paints them in, since the question drawn last isn't always the one
+/// on top. A modal that doesn't call [`asking`] (the cards of an update) counts too, a pass later.
+pub(crate) fn covered(ctx: &egui::Context, modal: egui::Id) -> bool {
     let pass = ctx.cumulative_pass_nr();
+    let mut others: Vec<egui::Id> =
+        ctx.data(|d| d.get_temp::<Shown>(shown_id())).unwrap_or_default().iter().filter(|(_, (last, _))| *last + 1 >= pass).map(|(id, _)| *id).collect();
+    ctx.memory(|m| {
+        others.extend(m.top_modal_layer().map(|top| top.id));
+        let place = |id| m.layer_ids().position(|layer| layer == egui::LayerId::new(egui::Order::Foreground, id));
+        // Not on the screen is `None`, which any other is over; egui remembers the place of what is gone.
+        let own = place(modal).filter(|_| others.contains(&modal));
+        others.iter().any(|other| *other != modal && place(*other) > own)
+    })
+}
+
+/// Called right before the question whose [`egui::Modal`] is `modal` is drawn, in every pass that draws it. In its first
+/// pass, the Enter and Space belong to whatever put it up, and nothing drawn from here on gets them. The repeats of a held
+/// one click none of its buttons. Only [`Turn::Ours`] answers to a key; [`hush`] a question that is [`Turn::Covered`].
+pub(crate) fn asking(ctx: &egui::Context, modal: egui::Id) -> Turn {
+    asking_about(ctx, modal, modal)
+}
+
+/// [`asking`] for a modal that goes from one question to the next: each `question` is a new one.
+pub(crate) fn asking_about(ctx: &egui::Context, modal: egui::Id, question: egui::Id) -> Turn {
+    let pass = ctx.cumulative_pass_nr();
+    let was_covered = covered(ctx, modal);
     let seen = ctx.data_mut(|d| {
-        let shown = d.get_temp_mut_or_default::<HashMap<egui::Id, u64>>(egui::Id::unique("answer-keys-shown"));
-        shown.retain(|_, last| *last + 1 >= pass);
-        shown.insert(question, pass).is_some_and(|last| last < pass)
+        let shown = d.get_temp_mut_or_default::<Shown>(shown_id());
+        shown.retain(|_, (last, _)| *last + 1 >= pass);
+        shown.insert(modal, (pass, question)).is_some_and(|(last, asked)| last < pass && asked == question)
     });
+    if seen && was_covered {
+        return Turn::Covered;
+    }
     // A field of several lines takes the repeats as line breaks.
     let typing = ctx.text_edit_focused();
     ctx.input_mut(|i| {
         i.events.retain(|e| !matches!(e, Event::Key { key: Key::Enter | Key::Space, pressed: true, repeat, .. } if !seen || (*repeat && !typing)));
     });
-    seen
+    if seen { Turn::Ours } else { Turn::New }
+}
+
+/// Keeps Enter and Space from the focused button of a question another one covers: egui still clicks it in the pass after the
+/// other one comes up. It looks as it did.
+pub(crate) fn hush(ui: &mut egui::Ui, turn: Turn) {
+    if turn == Turn::Covered {
+        ui.disable();
+        ui.set_opacity(1.0);
+    }
 }
 
 /// Whether Enter went down in this pass (the repeats of a held one don't count). The key stays in the input.

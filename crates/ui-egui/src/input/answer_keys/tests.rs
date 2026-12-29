@@ -8,6 +8,8 @@ use serde_json::json;
 use super::*;
 use crate::{FileDialogAnswer, FileDialogReply, LocalRasterApp, Services};
 
+mod stacked;
+
 type App = Harness<'static, LocalRasterApp>;
 
 /// What the test gives and sees of the app's files: how often each path was written, by anyone; what the app wrote, in

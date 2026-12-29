@@ -358,11 +358,12 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
     };
     // One question per document, and per command: Close All asks the next one in the pass after an answer.
     let question = egui::Id::unique(("discard-question", doc.0, exits, reverts));
-    let seen = answer_keys::asking(ctx, question);
+    let turn = answer_keys::asking_about(ctx, egui::Id::unique("discard-prompt"), question);
+    let ours = turn == answer_keys::Turn::Ours;
     let mut answer = None;
     for (key, chosen) in buttons.iter().filter_map(|b| Some((b.2?, b.4))) {
-        // Taken in any case: a letter held since the last question doesn't reach anything else.
-        if answer_keys::take(ctx, key) && seen && answer.is_none() {
+        // Taken in its first pass too: a letter held since the last question doesn't reach anything else.
+        if turn != answer_keys::Turn::Covered && answer_keys::take(ctx, key) && ours && answer.is_none() {
             answer = Some(chosen);
         }
     }
@@ -370,6 +371,7 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
     let row: Vec<DialogButton> =
         buttons.iter().zip(&labels).map(|(b, label)| DialogButton::new(b.0, label, b.3).focus(focus && b.0 == ButtonRole::Default)).collect();
     let modal = egui::Modal::new(egui::Id::unique("discard-prompt")).show(ctx, |ui| {
+        answer_keys::hush(ui, turn);
         ui.set_max_width(420.0);
         ui.label(egui::RichText::new(tl!(&title)).font(crate::theme::semibold(15.0)));
         ui.add_space(4.0);
@@ -384,11 +386,11 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
             }
         });
     });
-    if modal.should_close() {
+    if ours && modal.should_close() {
         answer = Some(Answer::Cancel);
     }
     // Enter takes the default answer, unless Tab focused a button: that one took the Enter as a click.
-    if answer.is_none() && answer_keys::take(ctx, Key::Enter) {
+    if ours && answer.is_none() && answer_keys::take(ctx, Key::Enter) {
         answer = buttons.iter().find(|b| b.0 == ButtonRole::Default).map(|b| b.4);
     }
     if let Some(answer) = answer {
