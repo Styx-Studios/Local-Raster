@@ -815,11 +815,20 @@ fn a_cancelled_removal_gives_back_its_strokes() {
 #[test]
 fn waiting_strokes_stay_with_their_document() {
     let mut app = app_with_a_waiting_stroke();
+    let hint = "Strokes to remove: 1 (Enter applies, Esc cancels)";
+    assert_eq!(app.ui.status, hint);
     app.run("file.new", json!({"width": 100, "height": 60})).unwrap();
+    app.ui.status = hint.into();
     assert!(waiting(&mut app).is_empty());
+    assert_eq!(app.ui.status, "", "neither key does that on this document");
     assert!(!remove_pending_commit(&mut app) && !remove_pending_cancel(&mut app), "Enter and Esc belong to the document in front");
+    app.ui.status = "Something else".into();
     app.session.set_active(0);
     assert_eq!(waiting(&mut app), [12.0]);
+    assert_eq!(app.ui.status, hint, "the strokes are back, and nothing says what they wait for");
+    // Said once, not over what comes later.
+    app.ui.status = "Something else".into();
+    assert_eq!((waiting(&mut app), app.ui.status.as_str()), (vec![12.0], "Something else"));
     app.session.set_active(1);
     assert!(waiting(&mut app).is_empty());
     let doc = app.session.documents()[0].doc.id;

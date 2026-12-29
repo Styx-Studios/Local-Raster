@@ -260,7 +260,16 @@ pub fn remove_pending_add(app: &mut LocalRasterApp, points: &[[f64; 3]]) {
     let entry = json!({"points": points, "size": b.size, "hardness": b.hardness * 100.0, "spacing": b.spacing * 100.0});
     tint(app, &entry);
     app.remove_pending.push(entry);
-    app.ui.status = crate::i18n::fmt(tl!("Strokes to remove: {n} (Enter applies, Esc cancels)"), &[("n", &app.remove_pending.len().to_string())]);
+    say_they_wait(app);
+}
+
+/// What the status bar says of the strokes that wait on the canvas: how many, and which keys end the wait.
+fn hint(app: &LocalRasterApp) -> String {
+    crate::i18n::fmt(tl!("Strokes to remove: {n} (Enter applies, Esc cancels)"), &[("n", &app.remove_pending.len().to_string())])
+}
+
+fn say_they_wait(app: &mut LocalRasterApp) {
+    app.ui.status = hint(app);
     app.ui.status_error = false;
 }
 
@@ -381,12 +390,16 @@ fn settle(app: &mut LocalRasterApp) {
         }
         app.remove_pending = entries;
         app.remove_pending_target = Some(target);
+        say_they_wait(app);
     }
 }
 
 /// Puts the queue on the canvas away, to wait for its target.
 fn put_away(app: &mut LocalRasterApp) {
     if let Some(target) = app.remove_pending_target.take() {
+        if app.ui.status == hint(app) {
+            app.ui.status.clear();
+        }
         let entries = empty_the_queue(app);
         app.remove_away.elsewhere.push(Strokes { target, entries });
     }
