@@ -1199,6 +1199,60 @@ fn a_cancelled_removal_gives_the_strokes_back() {
     assert_eq!((removals(h.state()), written.borrow().len()), (1, 1));
 }
 
+/// Esc and the Cancel of the progress end the work in the frame that draws the question: it waits to say why it is back.
+#[test]
+fn the_question_that_comes_back_after_esc_says_why() {
+    use egui_kittest::kittest::Queryable;
+    for by_key in [true, false] {
+        let ctx = egui::Context::default();
+        let (mut app, _) = app_with_a_waiting_stroke();
+        app.background_jobs = true;
+        let (job, _gate) = filter_running(&mut app);
+        assert!(press_the_x(&mut app));
+        answer_control(&mut app, &ctx, "save").unwrap();
+        // The parts of a frame, in its order.
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(900.0, 600.0)).build_ui_state(
+            |ui, app: &mut LocalRasterApp| {
+                LocalRasterApp::setup_context(ui.ctx(), Default::default());
+                crate::jobs_ui::tick(app, ui.ctx());
+                crate::jobs_ui::dialog(app, ui.ctx());
+                show(app, ui.ctx());
+            },
+            app,
+        );
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        h.run_steps(4);
+        assert!(h.state().session.job(job).is_some() && h.query_by_label_contains("before quitting").is_none(), "the question is up during the work");
+        if by_key {
+            h.key_press(Key::Escape);
+        } else {
+            h.get_by_label("Cancel").click();
+        }
+        h.run_steps(4);
+        assert!(h.state().session.job(job).is_none(), "the work goes on (Esc: {by_key})");
+        assert!(h.query_by_label_contains("before quitting").is_some(), "the question didn't come back (Esc: {by_key})");
+        assert!(h.query_by_label_contains("Cancelled Slow Filter").is_some(), "the question says nothing (Esc: {by_key})");
+        assert!(strokes_wait(h.state_mut()));
+    }
+
+    // Cancelled from outside the window, with no key or click to draw the next frame for: the question asks for it.
+    let ctx = egui::Context::default();
+    let (mut app, _) = app_with_a_waiting_stroke();
+    app.background_jobs = true;
+    let (job, _gate) = filter_running(&mut app);
+    assert!(press_the_x(&mut app));
+    answer_control(&mut app, &ctx, "save").unwrap();
+    show_once(&mut app, &ctx);
+    let next_frame = |app: &mut LocalRasterApp| {
+        let mut output = ctx.run_ui(Default::default(), |ui| show(app, ui.ctx()));
+        output.textures_delta.clear();
+        output.viewport_output[&egui::ViewportId::ROOT].repaint_delay
+    };
+    assert!(next_frame(&mut app) > std::time::Duration::ZERO, "the work asks for its own frames");
+    assert!(app.session.cancel_job(job));
+    assert_eq!(next_frame(&mut app), std::time::Duration::ZERO);
+}
+
 /// Cancel while the removal of this answer runs: the document and the strokes are as before the question.
 #[test]
 fn cancel_takes_back_a_removal_still_running() {

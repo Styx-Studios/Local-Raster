@@ -350,8 +350,12 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
     }
     if let Some(held) = app.discard.as_mut().and_then(|p| p.held.take()) {
         match held.ended {
-            // The work shows its own progress.
-            None if app.session.job(held.job).is_some() => {
+            // The work shows its own progress. Esc and Cancel in it take the job off the list at once, in this same frame, but
+            // its end, with the reason, is told at the start of the next ([`work_ended`]).
+            None => {
+                if app.session.job(held.job).is_none() {
+                    ctx.request_repaint();
+                }
                 if let Some(p) = app.discard.as_mut() {
                     p.held = Some(held);
                 }
@@ -362,7 +366,7 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
                 return;
             }
             Some(Err(why)) => ask_again(app, not_applied(&why)),
-            None | Some(Ok(())) => {
+            Some(Ok(())) => {
                 if let Some(p) = app.discard.as_mut() {
                     p.focused = None;
                 }
