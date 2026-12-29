@@ -847,7 +847,7 @@ fn strokes_wait_only_for_what_is_still_in_the_document() {
         app.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
         app.sync_mask_targets();
     }
-    let cases: [(&str, Step, Step, Value); 8] = [
+    let cases: [(&str, Step, Step, Value); 11] = [
         ("a layer", |app| run(app, "layer.new.layer", json!({})), |app| run(app, "layer.delete", json!({})), json!("pixels")),
         (
             "a layer mask",
@@ -878,6 +878,30 @@ fn strokes_wait_only_for_what_is_still_in_the_document() {
             |app| run(app, "channel.target", json!({"colors": [0, 2]})),
             |app| run(app, "image.mode.grayscale", json!({})),
             json!({"colors": [0, 2]}),
+        ),
+        (
+            "the first colour channel, when gray is the only one",
+            |app| run(app, "channel.target", json!({"channel": "red"})),
+            |app| run(app, "image.mode.grayscale", json!({})),
+            json!({"colors": [0]}),
+        ),
+        (
+            "three inks of four, when all three are the composite",
+            |app| {
+                run(app, "image.mode.cmyk", json!({}));
+                run(app, "channel.target", json!({"colors": [0, 1, 2]}));
+            },
+            |app| run(app, "image.mode.rgb", json!({})),
+            json!({"colors": [0, 1, 2]}),
+        ),
+        (
+            "the first colour channel chosen behind a mask",
+            |app| {
+                run(app, "layer.newAdjustmentLayer.invert", json!({}));
+                run(app, "channel.target", json!({"channel": "red"}));
+            },
+            |app| run(app, "image.mode.grayscale", json!({})),
+            json!("mask"),
         ),
         (
             "the colour channel chosen behind a mask",

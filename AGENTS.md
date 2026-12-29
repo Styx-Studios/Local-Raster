@@ -138,7 +138,8 @@ measures both again, and `a_document_on_opengl_looks_as_on_the_default_backend` 
 - **Waiting Remove strokes** belong to their document, layer and channel: with another document in front they are put away
   (`StrokesAway`) and come back with it. Another tool or layer in the same document still drops them, unless the
   question is up: work it waits for may select another layer, and then it says so. Strokes whose layer, mask or channel
-  is gone are kept for Undo or Redo, but hold neither a close nor an update.
+  is gone are kept for Undo or Redo, but hold neither a close nor an update. A set of all the colour channels is the
+  composite, so after a change of mode that leaves no more than the ones drawn on, theirs is gone too.
 - **Whether a file has all of its document** is `discard_ui::file_has_all`: `is_dirty` alone misses the waiting strokes, and
   a save in the background ends without what was drawn while it ran.
 - **Autosave** asks for the frame it needs while a document has changes with no copy on the disk (`autosave` in

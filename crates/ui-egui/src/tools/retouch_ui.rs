@@ -220,9 +220,11 @@ impl RemoveTarget {
         use localraster_engine::channel_cmds::{ChannelTarget, color_count};
         let Some(doc) = app.session.documents().iter().map(|d| &d.doc).find(|doc| doc.id == self.doc) else { return false };
         let layer = self.layer.and_then(|id| doc.layer(id));
+        // All of the colour channels are the composite, and so is the only one of a grayscale image: no colour target.
+        let colors = color_count(doc);
         let channel = match self.channel {
             ChannelTarget::Alpha(i) => i < doc.channels.len(),
-            ChannelTarget::Color(i) => i < color_count(doc),
+            ChannelTarget::Color(i) => i < colors && colors > 1,
             ChannelTarget::VectorMask => layer.is_some_and(|l| l.vector_mask.is_some()),
             // The layer mask is what they paint, below.
             ChannelTarget::Composite | ChannelTarget::LayerMask => true,
@@ -232,7 +234,7 @@ impl RemoveTarget {
             Some("filterMask") => layer.is_some_and(|l| matches!(&l.content, localraster_doc::LayerContent::Smart(smart) if !smart.smart_filters.is_empty())),
             Some("quickMask") => doc.quick_mask.is_some(),
             // Several colour channels, which a change of mode may take.
-            _ => localraster_engine::color_channels::explicit(&json!({"target": self.paint}), color_count(doc)).is_ok(),
+            _ => localraster_engine::color_channels::explicit(&json!({"target": self.paint}), colors).is_ok_and(|set| set.is_none_or(|set| set.len() < colors)),
         };
         self.layer.is_some() == layer.is_some() && channel && painted
     }
