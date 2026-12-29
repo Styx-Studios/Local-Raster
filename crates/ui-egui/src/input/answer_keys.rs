@@ -19,6 +19,9 @@ use egui::{Event, Key, Modifiers};
 
 /// How long after the window has the keyboard back a press of Enter can still be the one that closed a file dialog, when
 /// nothing said it went up. The system waits up to a second before the first repeat of a key.
+///
+/// An Enter that is really pressed in that time is lost, and has to be pressed again: nothing tells it from the repeat. That
+/// costs a second press; taking the repeat for one would answer, unread, whatever the file dialog left on the screen.
 const LEFT_DOWN: f64 = 1.2;
 
 /// An Enter that may still be down from a file dialog.
