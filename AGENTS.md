@@ -148,9 +148,9 @@ within the 15 seconds is a crash, and the first process shows the dialog for it 
   reads the sources and fails on an `Area::new` without one. Commands with Ctrl run. The brush picker lets the digits and
   the brackets through, as they set the brush (not with Quick Selection, whose digits are the layer's opacity). A menu of a
   document closes with it, and as another one comes to the front (`app_menus::begin_pass`).
-- **The card of an update** keeps the keys of the main window from the app (`craft-update`). What reaches the app another way
-  asks `updates_ui::card_over`: the keys of a floating panel's window, a held temporary tool, the rename of a layer, which
-  goes on once the card is gone.
+- **The card of an update** keeps the keys of the main window from the app (`craft-update`). What reaches the app
+  another way asks `updates_ui::card_over`, which answers in any window, floating panels included: the keys of a
+  floating panel's window, a held temporary tool, the rename of a layer, which goes on once the card is gone.
 - **Undo in a text field** belongs to what the field shows. One that keeps the focus while its text is swapped (the Notes
   panel) calls `clear_undoer` when that happens.
 

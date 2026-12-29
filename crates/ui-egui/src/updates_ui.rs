@@ -84,11 +84,18 @@ pub(crate) fn tick(app: &mut LocalRasterApp, ctx: &egui::Context) {
 /// meanwhile; what gets to them another way asks here: keys from the window of a floating panel, a key held since before
 /// the card came up, a field that lost the focus to it.
 pub(crate) fn card_over(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(card_id())).unwrap_or(false) && ctx.memory(|m| m.top_modal_layer()).is_some()
+    ctx.data(|d| d.get_temp::<bool>(card_id().with("covers"))).unwrap_or(false)
+}
+
+/// Start of a pass of the main window, where the card is: tells [`card_over`] about the last one. The modals of egui are of
+/// one window each, and a floating panel asks from its own. An update that waits is a strip, and no modal.
+pub(crate) fn begin_pass(ctx: &egui::Context) {
+    let covers = ctx.data(|d| d.get_temp::<bool>(card_id())).unwrap_or(false) && ctx.memory(|m| m.top_modal_layer()).is_some();
+    ctx.data_mut(|d| d.insert_temp(card_id().with("covers"), covers));
 }
 
 fn card_id() -> egui::Id {
-    egui::Id::unique("update-card-over")
+    egui::Id::unique("update-card")
 }
 
 pub(crate) fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {

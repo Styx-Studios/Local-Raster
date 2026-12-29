@@ -386,3 +386,58 @@ fn the_name_of_a_layer_goes_on_after_the_card() {
     assert_eq!(name(&h), "Sky");
     assert!(crate::layer_row_ui::renaming(&h.ctx).is_none());
 }
+
+/// One pass of the window of a floating panel, which has its own focus and its own modals.
+fn in_the_window_of_a_panel<R>(h: &App, events: Vec<Event>, mut draw: impl FnMut(&mut egui::Ui) -> R) -> R {
+    let id = egui::ViewportId::from_hash_of("the window of a panel");
+    let mut input = egui::RawInput { viewport_id: id, events, ..Default::default() };
+    input.viewports.insert(id, egui::ViewportInfo::default());
+    let mut result = None;
+    h.ctx.run_ui(input, |ui| result = Some(draw(ui))).textures_delta.clear();
+    result.expect("drawn")
+}
+
+/// The Layers panel in a window of its own knows about the card too.
+#[test]
+fn the_name_of_a_layer_goes_on_in_a_window_of_its_own() {
+    let mut h = harness();
+    let layer = h.state().session.active().unwrap().active_layer.unwrap().0;
+    // Not in this window.
+    h.state_mut().ui.panels.dock = false;
+    h.run_steps(2);
+    crate::layer_row_ui::start_rename(&h.ctx, layer, "Ink");
+    let rect = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(120.0, 20.0));
+    let field = |h: &App, events| in_the_window_of_a_panel(h, events, |ui| crate::layer_row_ui::rename_field(ui, layer, rect));
+    let leave = |h: &App| in_the_window_of_a_panel(h, vec![], |ui| ui.memory_mut(|m| m.stop_text_input()));
+    for typed in [vec![], vec![], vec![Event::Text("Sk".into())]] {
+        assert_eq!(field(&h, typed), None);
+    }
+    offer(&mut h);
+    leave(&h);
+    assert_eq!(field(&h, vec![]), None, "half a name was given to the layer");
+    assert_eq!(crate::layer_row_ui::renaming(&h.ctx), Some(layer), "the rename is over");
+
+    close_the_card(&mut h);
+    assert_eq!(field(&h, vec![]), None);
+    assert_eq!(field(&h, vec![Event::Text("y".into())]), None);
+    let enter = Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
+    let (_, params) = field(&h, vec![enter]).expect("Enter ends it");
+    assert_eq!(params["name"], "Sky");
+}
+
+/// The result of a check the person asked for is a card too.
+#[test]
+fn keys_do_nothing_behind_the_result_of_a_check() {
+    let mut h = harness();
+    h.state_mut().ui.updates_open = true;
+    h.state_mut().session.updates.status = localraster_engine::updates_cmds::Status::UpToDate;
+    h.run_steps(4);
+    assert!(h.ctx.memory(|m| m.top_modal_layer()).is_some(), "the result is on the screen");
+    let ctx = h.ctx.clone();
+    for key in [Key::Delete, Key::B] {
+        let event = Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
+        handle_forwarded(h.state_mut(), &ctx, vec![event], Modifiers::NONE);
+    }
+    h.run_steps(2);
+    assert_untouched(&h, Tool::RectMarquee, "keys from the window of a panel");
+}

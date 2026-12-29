@@ -57,6 +57,7 @@ impl LocalRasterApp {
         native_menu::run(self, ctx);
         view_cmds::leave_full_screen_without_document(self, ctx);
         crate::app_menus::begin_pass(self, ctx);
+        crate::updates_ui::begin_pass(ctx);
         // The Remove strokes that wait go with their document, and come back with it.
         crate::retouch_ui::remove_pending_live(self);
         // Switching tools commits, also between the Type and Type Mask tools.
