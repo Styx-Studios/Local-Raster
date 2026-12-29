@@ -30,6 +30,13 @@ fn a_gpu_measurement_stands_until_replaced_and_a_cpu_refresh_clears_it() {
     assert_eq!((perf.gpu_ms, perf.gpu_ms_px), (Some(42.0), 6_000_000));
 }
 
+/// OpenGL is the one where nothing is drawn with the compositor.
+#[test]
+fn only_opengl_leaves_the_documents_to_the_cpu() {
+    use wgpu::Backend::{Dx12, Gl, Metal, Vulkan};
+    assert_eq!([Gl, Dx12, Vulkan, Metal].map(|backend| no_compositor_on(backend).is_some()), [true, false, false, false]);
+}
+
 #[test]
 fn device_limits_support_v3d_shader_variable_limit() {
     let supported = wgpu::Limits { max_texture_dimension_2d: 7680, max_inter_stage_shader_variables: 15, ..wgpu::Limits::default() };

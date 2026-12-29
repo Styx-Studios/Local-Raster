@@ -46,6 +46,7 @@ mod fx;
 pub mod health;
 pub mod plan;
 mod prefix;
+pub mod threads;
 pub mod timing;
 
 use std::collections::HashMap;

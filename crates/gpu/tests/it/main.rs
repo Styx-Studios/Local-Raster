@@ -19,6 +19,7 @@ fn device() -> Option<(wgpu::Adapter, wgpu::Device, wgpu::Queue)> {
 
 mod camera_raw;
 mod device_loss;
+mod opengl;
 mod parity;
 mod pipeline_errors;
 mod timing;

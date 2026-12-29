@@ -4,7 +4,8 @@ use super::kit::{Kit, SHADER, tex_entry, uniform_entry};
 use super::paging::{cell_rect, field_reaches, first_error, grid_rects};
 use super::textures::{FxEntry, Resident, Tex, TexKind};
 use super::{
-    Compositor, DeviceHealth, DocId, Document, Fault, HashMap, Kernel, LayerContent, Plan, Rect, Role, TILE_SIZE, Unsupported, copies, fx, plan, prefix, timing,
+    Compositor, DeviceHealth, DocId, Document, Fault, HashMap, Kernel, LayerContent, Plan, Rect, Role, TILE_SIZE, Unsupported, copies, fx, plan, prefix,
+    threads, timing,
 };
 
 impl Compositor {
@@ -44,7 +45,7 @@ impl Compositor {
     }
 
     /// The compositor and the first error raised building its (non-map) pipelines. They are
-    /// built in parallel, each inside its own error scope on the thread that builds it (wgpu's
+    /// built in parallel, except on OpenGL ([`threads`]), each inside its own error scope on the thread that builds it (wgpu's
     /// scopes are per thread): on DX12, FXC compiles one shader at a time and the ~30 pipelines
     /// took about 8 s on one core (#6419).
     fn build(device: &wgpu::Device, acc_format: wgpu::TextureFormat) -> (Self, Option<wgpu::Error>) {
@@ -86,7 +87,7 @@ impl Compositor {
         // render targets) can't: then layer effects use the CPU compositor and the rest stays here.
         let keys = Kernel::DRAWN.iter().filter(|k| !k.is_map()).map(|&k| (k, acc_format));
         let keys: Vec<_> = keys.chain(Kernel::DRAWN.iter().filter(|k| k.is_map()).flat_map(|&k| [(k, MAP32), (k, MAP16)])).collect();
-        let built = fx::par_map(keys, |key| {
+        let built = threads::map(device.adapter_info().backend, keys, |key| {
             let (built, error) = first_error(device, || pipeline(key.0, key.1));
             (key, built, error)
         });

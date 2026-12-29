@@ -25,7 +25,7 @@ Beta needs ~75% ready and no blocking PSD gap.
 1. **PSD that Photoshop trusts:** Save As without corruption and reopening in Photoshop; oracle floor
    145 → 200+ of 258 (#1281, #2469).
 2. **Performance:** the 22 scenarios outside the budget and the GPU crash with 150 layers
-   (`docs/scorecard.md`).
+   (`docs/scorecard.md`). On OpenGL documents are composited on the CPU (`AGENTS.md`, "OpenGL takes one thread").
 3. **Bug backlog:** 953 open issues (2026-10-13) — the fork's issues still count.
 4. **Brush and transform depth** (the "feel" of the tools).
 5. **The 12 missing tools** in the toolbox (56 of 68).

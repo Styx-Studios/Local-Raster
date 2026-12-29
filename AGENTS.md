@@ -97,6 +97,19 @@ The first one shows nothing while it waits. A start that fails says why itself a
 within the 15 seconds is a crash, and the first process shows the dialog for it (not in a launch with `--control` or
 `LOCALRASTER_CONTROL_PORT`, nor from a terminal).
 
+## OpenGL takes one thread (`crates/gpu/src/threads.rs`)
+On OpenGL wgpu has one lock per context, held while a pipeline compiles and while a fence is waited for, and it panics on
+the thread that waits for it longer than a second (6 with EGL). So there the device belongs to the window's thread: whoever
+would use it from another one asks `localraster_gpu::threads::many(backend)` first. The compositor's pipelines go through
+`threads::map` (one after the other on OpenGL, in parallel elsewhere) and Camera Raw, whose pass is built and run on other
+threads, develops on the CPU there. `whoever_has_a_device_and_threads_is_known` lists the files that know both a device and
+threads.
+
+The app doesn't build the compositor on OpenGL (`no_compositor_on` in `gpu_canvas.rs`): it composites on the CPU and shows the
+result with the GPU. Compiling one after the other took an Intel UHD 630 3.6 to 3.7 seconds with the window stopped, and the
+strokes of layer effects came out wrong. By hand, with an OpenGL driver: `what_the_compositor_does_on_opengl` (`crates/gpu`)
+measures both again, and `a_document_on_opengl_looks_as_on_the_default_backend` (`crates/ui-egui`) compares the pictures.
+
 ## Closing (`crates/ui-egui/src/closing.rs`)
 - **An update** closes the app through the normal path, which asks about documents only, so it starts (and restarts the
   app) only without open work. `open_work` is the one list, and each kind of work has the sentence the card refuses

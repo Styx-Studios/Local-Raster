@@ -2,7 +2,7 @@
 //! only its own pixel, the proxy develops in one wgpu pass (`localraster_gpu::CameraRawDevelop`)
 //! on the canvas's device and is read back for the histogram, scopes and display conversion.
 //! Spatial stages, Rendering Mode CPU, `LOCALRASTER_CPU_CAMERA_RAW`, no GPU canvas, a software
-//! adapter, a device fault or a failed develop all keep the CPU develop on the worker.
+//! adapter, OpenGL (the worker would share the device with the window), a device fault or a failed develop all keep the CPU develop on the worker.
 //!
 //! The pipeline builds on a thread the first time a dialog opens (DX12's shader compiler takes
 //! about 0.35 s, #6419); frames develop on the CPU until it is ready.
@@ -25,11 +25,19 @@ pub(crate) struct Pass(Arc<Mutex<CameraRawDevelop>>);
 pub(crate) type Slot = Arc<OnceLock<Option<Pass>>>;
 
 impl Pass {
-    /// Whether `adapter` may run the pass: not a software adapter (the CPU develop is faster
-    /// there), and one that renders `Rgba32Float`.
+    /// Why the pass can't run on an adapter like `info`: a software one (the CPU develop is faster there), or one whose
+    /// device only one thread may use, as the pass is built and run on others while the window draws.
+    fn refused(info: &wgpu::AdapterInfo) -> Option<&'static str> {
+        if info.device_type == wgpu::DeviceType::Cpu {
+            return Some("software graphics adapter");
+        }
+        (!localraster_gpu::threads::many(info.backend)).then_some("OpenGL devices stay on the window's thread")
+    }
+
+    /// Whether `adapter` may run the pass: not [`Self::refused`], and one that renders `Rgba32Float`.
     fn usable(adapter: &wgpu::Adapter) -> bool {
-        if adapter.get_info().device_type == wgpu::DeviceType::Cpu {
-            log::info!("Camera Raw develops on the CPU: software graphics adapter");
+        if let Some(why) = Self::refused(&adapter.get_info()) {
+            log::info!("Camera Raw develops on the CPU: {why}");
             return false;
         }
         if !CameraRawDevelop::supported(adapter) {
@@ -199,6 +207,17 @@ mod tests {
         (d.develop_backend, d.processed.clone(), cpu)
     }
 
+    /// The pass is built on one thread and run on another, both while the window draws: on OpenGL one of them would panic.
+    #[test]
+    fn opengl_develops_on_the_cpu() {
+        let on = |backend| Pass::refused(&wgpu::AdapterInfo::new(wgpu::DeviceType::IntegratedGpu, backend));
+        assert!(on(wgpu::Backend::Gl).is_some());
+        for backend in [wgpu::Backend::Dx12, wgpu::Backend::Vulkan, wgpu::Backend::Metal] {
+            assert_eq!(on(backend), None, "{backend:?}");
+        }
+        assert!(Pass::refused(&wgpu::AdapterInfo::new(wgpu::DeviceType::Cpu, wgpu::Backend::Dx12)).is_some());
+    }
+
     #[test]
     fn the_pass_is_built_when_camera_raw_first_opens_not_with_the_canvas() {
         let _gpu = localraster_testkit::gpu_lock();
@@ -211,7 +230,8 @@ mod tests {
         canvas.wait_camera_raw_pass();
         let software = canvas.adapter_info().device_type == wgpu::DeviceType::Cpu;
         let d = app.camera_raw.as_ref().expect("dialog");
-        assert_eq!(d.gpu.is_none(), software, "a software adapter keeps the CPU develop");
+        let refused = software || !localraster_gpu::threads::many(canvas.adapter_info().backend);
+        assert_eq!(d.gpu.is_none(), refused, "a software adapter, or OpenGL, keeps the CPU develop");
     }
 
     #[test]

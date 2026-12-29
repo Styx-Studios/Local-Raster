@@ -182,6 +182,13 @@ pub fn separate_mip_targets(backend: wgpu::Backend, vendor: u32, setting: Option
     }
 }
 
+/// Why documents are composited on the CPU on `backend`, and only shown with the GPU: on OpenGL the pipelines compile one
+/// after the other (`localraster_gpu::threads`), nearly 4 seconds with nothing on the screen on an Intel UHD 630, and there
+/// it drew some strokes of layer effects wrong. `the_compositor_builds_and_draws_on_opengl` in `localraster-gpu` measures both.
+fn no_compositor_on(backend: wgpu::Backend) -> Option<&'static str> {
+    (backend == wgpu::Backend::Gl).then_some("with OpenGL, documents are composited on the CPU")
+}
+
 /// Can `adapter` use `Rgba16Float` as a sampled, filtered, render-target and copy texture?
 /// (Core WebGPU guarantees it; WebGL2 needs `EXT_color_buffer_float`, and some drivers lack it.)
 pub fn supports_f16_canvas(adapter: &wgpu::Adapter) -> bool {
@@ -233,7 +240,7 @@ impl GpuCanvas {
     }
 
     /// Camera Raw's GPU preview develop on this device; the first call starts building its
-    /// pipeline. `None` on a software adapter, without `Rgba32Float` render targets, after a
+    /// pipeline. `None` on a software adapter, on OpenGL, without `Rgba32Float` render targets, after a
     /// fault, or when the driver couldn't build the pipeline; the dialog then develops on the CPU.
     pub(crate) fn camera_raw(&self) -> Option<crate::camera_raw_gpu::CameraRawGpu> {
         if self.fault().is_some() {
@@ -479,10 +486,18 @@ impl GpuCanvas {
         r.callback_resources.get::<Resources>().and_then(|res| res.docs.get(&doc)).is_some_and(|d| d.size == size)
     }
 
+    /// Why no document is drawn with the wgpu compositor, before it is built.
+    fn keeps_the_cpu_compositor(&self) -> Option<&'static str> {
+        if localraster_engine::legacy_env::var_os("LOCALRASTER_CPU_COMPOSE").is_some() {
+            return Some("disabled by LOCALRASTER_CPU_COMPOSE");
+        }
+        no_compositor_on(self.adapter_info().backend)
+    }
+
     /// Whether [`GpuCanvas::composite`] would draw `doc` with the wgpu compositor (rather than
     /// fall back to the CPU compositor).
     pub fn supports(&self, doc: &localraster_doc::Document) -> bool {
-        if localraster_engine::legacy_env::var_os("LOCALRASTER_CPU_COMPOSE").is_some() || doc.size.width == 0 || doc.size.height == 0 {
+        if self.keeps_the_cpu_compositor().is_some() || doc.size.width == 0 || doc.size.height == 0 {
             return false;
         }
         let r = self.rs.renderer.read();
@@ -588,8 +603,8 @@ impl GpuCanvas {
         if size[0] == 0 || size[1] == 0 {
             return Err(localraster_gpu::Unsupported("empty document".into()));
         }
-        if localraster_engine::legacy_env::var_os("LOCALRASTER_CPU_COMPOSE").is_some() {
-            return Err(localraster_gpu::Unsupported("disabled by LOCALRASTER_CPU_COMPOSE".into()));
+        if let Some(why) = self.keeps_the_cpu_compositor() {
+            return Err(localraster_gpu::Unsupported(why.into()));
         }
         if let Some(f) = self.fault() {
             return Err(localraster_gpu::Unsupported(f.to_string()));

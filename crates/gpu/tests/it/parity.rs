@@ -14,7 +14,7 @@ const TOL: f32 = 1.0 / 255.0 + 4.0 * f32::EPSILON;
 
 use crate::GPU_LOCK;
 
-struct Gpu {
+pub(crate) struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     comp: Compositor,
@@ -22,6 +22,14 @@ struct Gpu {
     /// through layer pages and per-cell effect maps.
     paged: Compositor,
     _lock: std::sync::MutexGuard<'static, ()>,
+}
+
+impl Gpu {
+    pub(crate) fn new(device: wgpu::Device, queue: wgpu::Queue, comp: Compositor, lock: std::sync::MutexGuard<'static, ()>) -> Self {
+        let mut paged = comp.sibling();
+        paged.set_texture_limit(PAGED_LIMIT);
+        Self { device, queue, comp, paged, _lock: lock }
+    }
 }
 
 /// Simulated texture limit (pages and chunks of 256 px).
@@ -136,9 +144,7 @@ fn gpu() -> Option<Gpu> {
         }
     };
     let comp = timed("pipeline creation", compositor)?;
-    let mut paged = comp.sibling();
-    paged.set_texture_limit(PAGED_LIMIT);
-    Some(Gpu { device, queue, comp, paged, _lock: lock })
+    Some(Gpu::new(device, queue, comp, lock))
 }
 
 /// Any adapter and device, for the fallback-path tests (which don't need 32-bit float targets).
@@ -1880,6 +1886,28 @@ fn layer_effects_every_kind() {
         }
     }
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
+}
+
+/// Small documents with every blend mode and every layer effect: how many, and the ones that don't come out as on the CPU.
+pub(crate) fn unlike_the_cpu(g: &mut Gpu) -> (usize, Vec<String>) {
+    let mut docs: Vec<(String, Document)> = Vec::new();
+    for blend in BlendMode::layer_modes() {
+        let mut d = base_doc(64, 48);
+        let mut l = noise_layer("top", PixelFormat::RGBA8, Rect::new(4, 3, 60, 45), 2, 0.0);
+        (l.blend, l.opacity) = (blend, 0.8);
+        d.layers.push(l);
+        docs.push((format!("{blend:?}"), d));
+    }
+    for (name, fx) in effect_cases() {
+        let mut d = fx_doc(96, 80, SampleType::U8);
+        d.patterns.push(checker_pattern());
+        let mut l = blob("fx", d.pixel_format(), 46.0, 40.0, 22.0, [0.9, 0.4, 0.2]);
+        l.effects.items = fx;
+        d.layers.push(l);
+        docs.push((name.to_string(), d));
+    }
+    let wrong = docs.iter().filter_map(|(what, d)| diff_rect(g, d, d.bounds(), what).err()).collect();
+    (docs.len(), wrong)
 }
 
 #[test]

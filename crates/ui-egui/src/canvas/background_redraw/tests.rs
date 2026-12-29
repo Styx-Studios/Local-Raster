@@ -127,15 +127,15 @@ struct Gpu {
 
 /// The app on a real device with background jobs, or `None` without a GPU adapter.
 fn gpu_app() -> Option<Gpu> {
+    gpu_app_on(crate::gpu_canvas::wgpu_setup())
+}
+
+fn gpu_app_on(setup: eframe::egui_wgpu::WgpuSetup) -> Option<Gpu> {
     let observer = Arc::new(std::sync::Mutex::new(None));
     let observer_out = observer.clone();
     let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        egui_kittest::Harness::builder()
-            .with_size(egui::vec2(1000.0, 700.0))
-            .with_pixels_per_point(1.0)
-            .with_max_steps(64)
-            .wgpu_setup(crate::gpu_canvas::wgpu_setup())
-            .build_eframe(move |cc| {
+        egui_kittest::Harness::builder().with_size(egui::vec2(1000.0, 700.0)).with_pixels_per_point(1.0).with_max_steps(64).wgpu_setup(setup).build_eframe(
+            move |cc| {
                 LocalRasterApp::setup_context(&cc.egui_ctx, Default::default());
                 let mut app = LocalRasterApp::new(localraster_engine::Session::new(), Default::default());
                 if let Some(rs) = cc.wgpu_render_state.as_ref() {
@@ -144,7 +144,8 @@ fn gpu_app() -> Option<Gpu> {
                 }
                 app.background_jobs = true;
                 app
-            })
+            },
+        )
     }));
     let Ok(harness) = built else {
         eprintln!("skipping: no GPU adapter");
@@ -597,6 +598,45 @@ fn a_compositor_build_failure_shows_its_reason() {
     assert_eq!(render_path_of(&g), (Some("compositorBuild"), Some("CPU Rendering")));
     assert!(g.harness.query_by_label("CPU Rendering").is_some());
     assert!(g.harness.state().perf.gpu_fallback.as_deref().is_some_and(|f| f.contains("X3507")));
+}
+
+/// OpenGL shows what the CPU composites, and doesn't compile the compositor. The window comes out as with the default backend,
+/// strokes of a layer effect included, which the compositor drew wrong there. By hand, as it needs an OpenGL driver.
+#[test]
+#[ignore = "needs an OpenGL driver"]
+fn a_document_on_opengl_looks_as_on_the_default_backend() {
+    let _gpu = localraster_testkit::gpu_lock();
+    let images = [true, false].map(|opengl| {
+        let mut setup = crate::gpu_canvas::wgpu_setup();
+        if let eframe::egui_wgpu::WgpuSetup::CreateNew(new) = &mut setup
+            && opengl
+        {
+            new.instance_descriptor.backends = eframe::wgpu::Backends::GL;
+        }
+        let mut g = gpu_app_on(setup).expect("an adapter");
+        assert_eq!(g.observer.adapter_info().backend == eframe::wgpu::Backend::Gl, opengl);
+        let app = g.harness.state_mut();
+        app.run("file.new", json!({"width": 400, "height": 300, "background": "#336699"})).expect("new");
+        app.run("layer.new.layer", json!({})).expect("layer");
+        app.run("select.rect", json!({"x": 100, "y": 50, "width": 200, "height": 200})).expect("select");
+        app.run("edit.fill", json!({"color": "#cc8844"})).expect("fill");
+        app.run("select.deselect", json!({})).expect("deselect");
+        app.run("layer.layerStyle.stroke", json!({"size": 12, "color": "#22ee22"})).expect("stroke");
+        g.harness.step();
+        settle(&mut g);
+        g.harness.run_steps(3);
+        if opengl {
+            assert_eq!(render_path_of(&g), (Some("unsupported"), Some("CPU Rendering")));
+        }
+        // The canvas alone: the status bar says which one it is.
+        let image = g.harness.render().expect("a picture");
+        image.enumerate_pixels().filter(|(x, y, _)| (200..700).contains(x) && (150..550).contains(y)).map(|(_, _, p)| p.0).collect::<Vec<[u8; 4]>>()
+    });
+    let [opengl, other] = &images;
+    let far = opengl.iter().zip(other).filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 4)).count();
+    let green = opengl.iter().filter(|p| p[1] > 200 && p[0] < 80).count();
+    assert!(green > 1000, "the stroke isn't in the picture: {green}");
+    assert_eq!(far, 0, "pixels that differ");
 }
 
 #[test]
