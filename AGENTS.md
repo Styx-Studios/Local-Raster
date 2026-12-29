@@ -122,6 +122,8 @@ within the 15 seconds is a crash, and the first process shows the dialog for it 
 - **Waiting Remove strokes** belong to their document, layer and channel: with another document in front they are put away
   (`StrokesAway`) and come back with it. Another tool or layer in the same document still drops them, unless the
   question is up: work it waits for may select another layer, and then it says so.
+- **Whether a file has all of its document** is `discard_ui::file_has_all`: `is_dirty` alone misses the waiting strokes, and
+  a save in the background ends without what was drawn while it ran.
 - **Autosave** asks for the frame it needs while a document has changes with no copy on the disk (`autosave` in
   `prefs/prefs_ui/save.rs`), and for none otherwise: an idle app stays asleep.
 - **Recovery copies** of a document wait one at a time: a newer one takes the place of the one waiting, so a disk that does not

@@ -657,6 +657,14 @@ fn unsaved_work_is_any_dirty_document_until_closing_is_confirmed() {
     assert!(app.has_unsaved_work(), "a dirty document that isn't the active one counts");
     app.allow_close = true;
     assert!(!app.has_unsaved_work());
+
+    // Strokes that wait for Enter are not in the document, which looks saved.
+    let (mut app, _) = app_with_a_waiting_stroke();
+    assert!(app.has_unsaved_work(), "strokes of the document in front");
+    app.session.set_active(0);
+    assert!(!crate::retouch_ui::remove_pending_live(&mut app) && app.has_unsaved_work(), "and of one that isn't");
+    app.allow_close = true;
+    assert!(!app.has_unsaved_work());
 }
 
 #[test]
@@ -721,7 +729,7 @@ fn app_with_a_waiting_stroke() -> (LocalRasterApp, std::rc::Rc<std::cell::RefCel
     app.ui.tool_options.remove_after_each_stroke = false;
     app.session.tools.brush.size = 8.0;
     crate::retouch_ui::remove_pending_add(&mut app, &[[30.0, 30.0, 1.0], [40.0, 30.0, 1.0]]);
-    assert!(!app.has_unsaved_work() && !app.remove_pending.is_empty());
+    assert!(!app.session.active().unwrap().is_dirty() && !app.remove_pending.is_empty());
     (app, written)
 }
 
@@ -804,6 +812,89 @@ fn the_file_is_written_once_the_strokes_are_in_the_document() {
     }
     show_once(&mut app, &ctx);
     assert!(app.discard.is_some() && !app.allow_close && written.borrow().is_empty());
+}
+
+/// Saves run in the background and end once the gate opens; the paths they wrote.
+fn saves_behind_a_gate(app: &mut LocalRasterApp) -> (std::sync::Arc<std::sync::atomic::AtomicBool>, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    let gate = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let written = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (opened, log) = (gate.clone(), written.clone());
+    app.background_jobs = true;
+    app.session.edit_prefs(|prefs| prefs.file_handling.save_in_background = true);
+    app.services.save_file = Some(std::sync::Arc::new(move |_, path, _, ctl| {
+        while !opened.load(std::sync::atomic::Ordering::Relaxed) {
+            ctl.check()?;
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        ctl.commit()?;
+        log.lock().unwrap().push(path.to_string());
+        Ok(Vec::new())
+    }));
+    (gate, written)
+}
+
+/// A save writes the document as it was when it started: strokes that wait by its end are not in the file, whether they
+/// were drawn before it, while it ran, or while the save of the answer itself ran.
+#[test]
+fn the_end_of_a_save_does_not_answer_for_strokes_that_wait() {
+    use std::sync::atomic::Ordering;
+    let ctx = egui::Context::default();
+    let mut lost = Vec::new();
+    for when in ["before the save", "during the save", "during the save of the answer"] {
+        for command in ["file.close", "file.closeAll", EXIT] {
+            for (changed, unconfirmed) in [(false, false), (true, false), (true, true)] {
+                let case = format!("{command}, drawn {when}, changed: {changed}, unconfirmed: {unconfirmed}");
+                let (mut app, _) = app_with_a_waiting_stroke();
+                if changed {
+                    app.run("edit.fill", json!({"color": "#ff0000"})).unwrap();
+                }
+                assert_eq!(app.session.active().unwrap().is_dirty(), changed);
+                let (gate, written) = saves_behind_a_gate(&mut app);
+                app.services.write_unconfirmed = unconfirmed;
+                let doc = app.session.active().unwrap().doc.id;
+                let draw = |app: &mut LocalRasterApp| crate::retouch_ui::remove_pending_add(app, &[[30.0, 30.0, 1.0], [40.0, 30.0, 1.0]]);
+                let close = |app: &mut LocalRasterApp| {
+                    if command == EXIT {
+                        assert!(press_the_x(app));
+                    } else {
+                        crate::menus::invoke(app, &ctx, command, json!({})).unwrap();
+                    }
+                    assert!(app.discard.is_some());
+                };
+                if when == "during the save of the answer" {
+                    close(&mut app);
+                    answer_control(&mut app, &ctx, "save").unwrap();
+                    frames_until(&mut app, &ctx, LocalRasterApp::saving);
+                    draw(&mut app);
+                } else {
+                    if when == "during the save" {
+                        assert!(crate::retouch_ui::remove_pending_cancel(&mut app));
+                    }
+                    crate::menus::invoke(&mut app, &ctx, "file.save", json!({})).unwrap();
+                    if when == "during the save" {
+                        draw(&mut app);
+                    }
+                    close(&mut app);
+                }
+                assert!(app.saving() && written.lock().unwrap().is_empty(), "{case}");
+                gate.store(true, Ordering::Relaxed);
+                frames_until(&mut app, &ctx, |app| !app.saving());
+                show_once(&mut app, &ctx);
+                if index_of(&app, doc).is_none() || app.allow_close {
+                    lost.push(case);
+                    continue;
+                }
+                assert!(app.discard.is_some() && strokes_wait(&mut app), "{case}: nobody asks");
+                let before = removals(&app);
+                // Yes: they go into the document, then the file, and the command goes on.
+                answer_control(&mut app, &ctx, "save").unwrap();
+                frames_until(&mut app, &ctx, |app| app.discard.is_none());
+                assert_eq!((removals(&app) - before, written.lock().unwrap().len()), (1, 2), "{case}");
+                assert!(index_of(&app, doc).is_none() && app.allow_close == (command == EXIT), "{case}");
+            }
+        }
+    }
+    assert!(lost.is_empty(), "closed without the strokes: {lost:#?}");
 }
 
 /// Work that ends once `gate` opens, on the document in front, which it then changes with `end`.

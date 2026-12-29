@@ -277,10 +277,9 @@ pub(crate) fn remove_pending_apply(app: &mut LocalRasterApp) -> Applied {
     let strokes = if remove_pending_live(app) {
         Strokes { target, entries: empty_the_queue(app) }
     } else {
-        let elsewhere = &mut app.remove_away.elsewhere;
-        match elsewhere.iter().position(|s| s.target == target) {
-            Some(i) => elsewhere.remove(i),
-            None if elsewhere.iter().any(|s| s.target.doc == target.doc) => {
+        match app.remove_away.elsewhere.iter().position(|s| s.target == target) {
+            Some(i) => app.remove_away.elsewhere.remove(i),
+            None if remove_waits_for_enter(app, target.doc) => {
                 return Applied::Refused("they were drawn on another layer or channel than the one selected now".into());
             }
             None => return Applied::Nothing,

@@ -84,7 +84,7 @@ impl LocalRasterApp {
             Some(tl!("Answer or close the open dialog first; the update restarts the app."))
         } else if hands || self.editing_on_the_canvas() {
             Some(tl!("Finish or cancel what you are drawing or typing first; the update restarts the app."))
-        } else if self.has_unsaved_work() || self.strokes_wait_elsewhere() {
+        } else if self.has_unsaved_work() {
             Some(tl!("Save or close your documents first; the update restarts the app."))
         } else if working {
             Some(tl!("Wait for the work in progress to finish first; the update restarts the app."))
@@ -119,7 +119,7 @@ impl LocalRasterApp {
     }
 
     /// What is drawn over the document in front and is not in it yet. Each ends when another tool comes, and with another
-    /// document it ends too or, for the Remove strokes, waits out of sight ([`Self::strokes_wait_elsewhere`]).
+    /// document it ends too or, for the Remove strokes, waits out of sight ([`Self::has_unsaved_work`]).
     fn editing_on_the_canvas(&self) -> bool {
         self.ui.transform.is_some()
             || self.ui.type_transform.is_some()
@@ -134,11 +134,6 @@ impl LocalRasterApp {
             || self.ui.magnetic.active()
             || crate::crop_ui::pending(self)
             || crate::perspective_crop_ui::pending(self)
-    }
-
-    /// Remove strokes that wait on a document that isn't in front: closing asks about it.
-    fn strokes_wait_elsewhere(&self) -> bool {
-        self.session.documents().iter().any(|d| crate::retouch_ui::remove_waits_for_enter(self, d.doc.id))
     }
 
     /// What the work on other threads says of itself, empty when there is none.

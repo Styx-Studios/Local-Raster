@@ -210,7 +210,7 @@ fn an_update_waits_for_everything_a_close_would_lose() {
             app.ui.tool = Tool::Remove;
             app.ui.tool_options.remove_after_each_stroke = false;
             crate::retouch_ui::remove_pending_add(app, &[[2.0, 2.0, 1.0], [9.0, 9.0, 1.0]]);
-            assert!(crate::retouch_ui::remove_pending_live(app) && !app.has_unsaved_work());
+            assert!(crate::retouch_ui::remove_pending_live(app) && !app.session.active().unwrap().is_dirty());
         }),
         ("the box of the symmetry", |app| {
             app.ui.tool = Tool::Brush;
@@ -290,7 +290,7 @@ fn the_card_says_what_holds_the_update() {
         app.run("file.new", json!({"width": 8, "height": 8})).unwrap();
         let st = app.session.active_mut().unwrap();
         st.saved_revision = st.revision;
-        assert!(!crate::retouch_ui::remove_pending_live(app) && !app.has_unsaved_work());
+        assert!(!crate::retouch_ui::remove_pending_live(app) && app.session.documents().iter().all(|d| !d.is_dirty()));
     };
     assert_eq!(says(another_tab), unsaved, "strokes that wait on a tab that isn't in front");
     let both = |app: &mut LocalRasterApp| {

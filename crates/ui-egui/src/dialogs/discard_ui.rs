@@ -138,10 +138,12 @@ fn show_tab(app: &mut LocalRasterApp, doc: Option<DocId>) {
 }
 
 impl LocalRasterApp {
-    /// Whether closing now would lose work: a document has unsaved changes and closing wasn't
-    /// confirmed. The web build has the browser ask before leaving the page while this holds (#1380).
+    /// Whether closing now would lose work: a document has unsaved changes, or Remove strokes that
+    /// wait for Enter, and closing wasn't confirmed. The web build has the browser ask before
+    /// leaving the page while this holds (#1380). A removal already running is work in progress, as
+    /// any other job.
     pub fn has_unsaved_work(&self) -> bool {
-        !self.allow_close && self.session.documents().iter().any(|d| d.is_dirty())
+        !self.allow_close && self.session.documents().iter().any(|d| d.is_dirty() || crate::retouch_ui::remove_waits_for_enter(self, d.doc.id))
     }
 }
 
@@ -298,13 +300,7 @@ fn save(app: &mut LocalRasterApp, ctx: &egui::Context, doc: DocId) -> bool {
         return false;
     }
     match saved {
-        // A Save Document script may have edited the document after it was written: still dirty.
-        // A write the platform can't confirm (a web download) leaves it dirty too, and counts.
-        Ok(_) => {
-            !app.save_options_open()
-                && !app.saving()
-                && index_of(app, doc).is_some_and(|i| app.services.write_unconfirmed || !app.session.documents()[i].is_dirty())
-        }
+        Ok(_) => !app.save_options_open() && !app.saving() && file_has_all(app, doc),
         // Backing out of the file dialog is the user's choice, not an error.
         Err(e) if e == crate::file_dialog::CANCELLED => false,
         Err(e) => {
@@ -315,15 +311,21 @@ fn save(app: &mut LocalRasterApp, ctx: &egui::Context, doc: DocId) -> bool {
     }
 }
 
+/// Whether the save that just ended left nothing of `doc` out of its file. A Save Document script may have edited the
+/// document after it was written: still dirty. A write the platform can't confirm (a web download) leaves it dirty too, and
+/// counts. Remove strokes that wait are never in the file, however it was written.
+fn file_has_all(app: &LocalRasterApp, doc: DocId) -> bool {
+    let saved = |d: &localraster_engine::DocState| app.services.write_unconfirmed || !d.is_dirty();
+    index_of(app, doc).is_some_and(|i| saved(&app.session.documents()[i])) && !crate::retouch_ui::remove_waits(app, doc)
+}
+
 /// A completed save may release the close prompt. Choosing a path only starts a layered TIFF
 /// save; TIFF Options calls this after the write, and `jobs_ui` when a background save ends.
-/// Copies and failed writes leave the doc dirty; so does any write when it is unconfirmed.
+/// Copies and failed writes leave the doc dirty; so does any write when it is unconfirmed. With
+/// something the file doesn't have, the question comes back.
 pub(crate) fn saved_document(app: &mut LocalRasterApp, ctx: &egui::Context, doc: DocId) {
     // Still the prompt that asked (quitting may have replaced it meanwhile).
-    if !app.save_options_open()
-        && app.discard.as_ref().and_then(|p| p.docs.first()) == Some(&doc)
-        && index_of(app, doc).is_some_and(|i| app.services.write_unconfirmed || !app.session.documents()[i].is_dirty())
-    {
+    if !app.save_options_open() && app.discard.as_ref().and_then(|p| p.docs.first()) == Some(&doc) && file_has_all(app, doc) {
         advance(app, ctx);
     }
 }
