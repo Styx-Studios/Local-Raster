@@ -259,6 +259,11 @@ pub fn remove_pending_commit(app: &mut LocalRasterApp) -> bool {
     true
 }
 
+/// The document whose Remove strokes wait for Enter: they are not in it yet, and it may look saved.
+pub(crate) fn remove_pending_doc(app: &LocalRasterApp) -> Option<localraster_doc::DocId> {
+    app.remove_pending_target.as_ref().filter(|_| !app.remove_pending.is_empty()).map(|target| target.doc)
+}
+
 /// Drop the waiting strokes. False when none wait.
 pub fn remove_pending_cancel(app: &mut LocalRasterApp) -> bool {
     if app.remove_pending.is_empty() {

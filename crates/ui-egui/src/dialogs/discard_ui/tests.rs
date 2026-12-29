@@ -697,3 +697,140 @@ fn leaving_runs_the_platform_quit_instead_of_closing_the_window() {
     assert!(cancels_only(&window_close_commands(&mut app)));
     assert_eq!(quits.get(), 2);
 }
+
+/// A saved 100 px document at `path` with a stroke of the Remove tool that waits for Enter, and the paths written since.
+fn app_with_a_waiting_stroke() -> (LocalRasterApp, std::rc::Rc<std::cell::RefCell<Vec<String>>>) {
+    let written = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let log = written.clone();
+    let services = crate::Services {
+        export: Some(Box::new(|_: &localraster_doc::Document, _: &str, _: &crate::ExportSettings| Ok((b"out".to_vec(), Vec::new())))),
+        write: Some(Box::new(move |path: &str, _: &[u8]| {
+            log.borrow_mut().push(path.to_string());
+            Ok(())
+        })),
+        ..Default::default()
+    };
+    let mut app = LocalRasterApp::new(localraster_engine::Session::new(), services);
+    app.run("file.new", json!({"width": 8, "height": 8})).unwrap();
+    app.run("file.new", json!({"width": 100, "height": 100})).unwrap();
+    app.sync_views();
+    let st = app.session.active_mut().unwrap();
+    st.path = Some("/pics/kept.psd".into());
+    st.saved_revision = st.revision;
+    app.ui.tool = crate::state::Tool::Remove;
+    app.ui.tool_options.remove_after_each_stroke = false;
+    app.session.tools.brush.size = 8.0;
+    crate::retouch_ui::remove_pending_add(&mut app, &[[30.0, 30.0, 1.0], [40.0, 30.0, 1.0]]);
+    assert!(!app.has_unsaved_work() && !app.remove_pending.is_empty());
+    (app, written)
+}
+
+/// The window is asked to close; whether it stays.
+fn press_the_x(app: &mut LocalRasterApp) -> bool {
+    let mut input = egui::RawInput::default();
+    input.viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+    let mut output = egui::Context::default().run_ui(input, |ui| guard_window_close(app, ui.ctx()));
+    output.textures_delta.clear();
+    output.viewport_output[&egui::ViewportId::ROOT].commands.contains(&egui::ViewportCommand::CancelClose)
+}
+
+/// The strokes of the Remove tool wait outside the document, which looks saved.
+#[test]
+fn closing_with_a_stroke_that_waits_for_enter_asks() {
+    let ctx = egui::Context::default();
+    // Yes: the stroke goes into the document before the file is written.
+    let (mut app, written) = app_with_a_waiting_stroke();
+    let revision = app.session.active().unwrap().revision;
+    assert!(press_the_x(&mut app), "the window went with the stroke");
+    answer_control(&mut app, &ctx, "save").unwrap();
+    show_once(&mut app, &ctx);
+    assert_eq!(app.session.journal.iter().filter(|(id, _)| id == "paint.remove").count(), 1);
+    assert_eq!(*written.borrow(), ["/pics/kept.psd"]);
+    assert!(app.allow_close && app.discard.is_none());
+    assert!(app.session.documents().iter().all(|d| d.revision != revision || d.path.is_none()));
+
+    // No: it goes with the document.
+    let (mut app, written) = app_with_a_waiting_stroke();
+    assert!(press_the_x(&mut app));
+    answer_control(&mut app, &ctx, "dontSave").unwrap();
+    assert!(app.allow_close && written.borrow().is_empty() && app.remove_pending.is_empty());
+
+    // Cancel: it still waits.
+    let (mut app, _) = app_with_a_waiting_stroke();
+    assert!(press_the_x(&mut app));
+    answer_control(&mut app, &ctx, "cancel").unwrap();
+    assert!(app.discard.is_none() && !app.allow_close && app.remove_pending.len() == 1);
+
+    // The same for the document alone, and not for another one.
+    crate::menus::invoke(&mut app, &ctx, "file.close", json!({"document": 0})).unwrap();
+    assert!(app.discard.is_none() && app.session.documents().len() == 1);
+    crate::menus::invoke(&mut app, &ctx, "file.close", json!({})).unwrap();
+    assert!(app.discard.is_some() && app.session.documents().len() == 1);
+}
+
+/// The removal is work on another thread: the question waits for it, and so does the window.
+#[test]
+fn the_file_is_written_once_the_strokes_are_in_the_document() {
+    let ctx = egui::Context::default();
+    let (mut app, written) = app_with_a_waiting_stroke();
+    app.background_jobs = true;
+    let doc = app.session.active().unwrap().doc.id;
+    assert!(press_the_x(&mut app));
+    answer_control(&mut app, &ctx, "save").unwrap();
+    assert!(app.session.job_on(doc).is_some(), "the removal runs in the background");
+    assert!(written.borrow().is_empty(), "the file was written without the stroke");
+    assert!(press_the_x(&mut app) && app.discard.is_some(), "the window went with the stroke half applied");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while written.borrow().is_empty() {
+        assert!(std::time::Instant::now() < deadline, "nothing was saved: {}", app.ui.status);
+        crate::jobs_ui::tick(&mut app, &ctx);
+        show_once(&mut app, &ctx);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(app.session.journal.iter().filter(|(id, _)| id == "paint.remove").count(), 1);
+    assert_eq!(*written.borrow(), ["/pics/kept.psd"]);
+
+    // Cancelled halfway: the question comes back, and nothing is written.
+    let (mut app, written) = app_with_a_waiting_stroke();
+    app.background_jobs = true;
+    let doc = app.session.active().unwrap().doc.id;
+    assert!(press_the_x(&mut app));
+    answer_control(&mut app, &ctx, "save").unwrap();
+    app.session.cancel_all_jobs();
+    while app.session.job_on(doc).is_some() {
+        assert!(std::time::Instant::now() < deadline);
+        crate::jobs_ui::tick(&mut app, &ctx);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    show_once(&mut app, &ctx);
+    assert!(app.discard.is_some() && !app.allow_close && written.borrow().is_empty());
+}
+
+/// Showing another document drops the strokes of this one, so it is asked about first.
+#[test]
+fn the_document_with_the_stroke_is_asked_about_before_the_others() {
+    let ctx = egui::Context::default();
+    let (mut app, written) = app_with_a_waiting_stroke();
+    make_dirty(&mut app, 0);
+    app.session.set_active(1);
+    let waiting = doc_id(&app, 1);
+    // The tool and the document are the ones of the stroke again.
+    app.ui.tool = crate::state::Tool::Remove;
+    assert!(crate::retouch_ui::remove_pending_live(&mut app));
+    assert!(press_the_x(&mut app));
+    assert_eq!(app.discard.as_ref().and_then(|p| p.docs.first()), Some(&waiting));
+    show_once(&mut app, &ctx);
+    assert_eq!(app.remove_pending.len(), 1);
+    answer_control(&mut app, &ctx, "save").unwrap();
+    show_once(&mut app, &ctx);
+    assert_eq!(*written.borrow(), ["/pics/kept.psd"]);
+    assert_eq!(app.discard.as_ref().map(|p| p.docs.len()), Some(1), "the other one is still to be answered");
+}
+
+fn show_once(app: &mut LocalRasterApp, ctx: &egui::Context) {
+    LocalRasterApp::setup_context(ctx, Default::default());
+    for _ in 0..3 {
+        let mut output = ctx.run_ui(Default::default(), |ui| show(app, ui.ctx()));
+        output.textures_delta.clear();
+    }
+}

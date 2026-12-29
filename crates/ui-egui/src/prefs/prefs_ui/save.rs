@@ -28,7 +28,10 @@ pub fn tick(app: &mut LocalRasterApp, ctx: &egui::Context) {
         gpu.set_style(style);
         app.prefs_rt.gpu_style = Some(style);
     }
-    autosave(app);
+    // No frame comes by itself while nobody touches the app.
+    if let Some(wait) = autosave(app) {
+        ctx.request_repaint_after(wait);
+    }
     link_updates(app, ctx);
     history_log(app);
 }
@@ -343,30 +346,29 @@ pub(crate) fn discard_owed_copies(app: &mut LocalRasterApp, wait: bool) {
     discard_stale_copies(app, crate::gpu_canvas::now_ms(), wait);
 }
 
-/// Background autosave of documents with unsaved changes every N minutes (File Handling).
-fn autosave(app: &mut LocalRasterApp) {
+/// Background autosave of documents with unsaved changes every N minutes (File Handling). Returns the time to the next one
+/// while a document has changes with no copy on the disk: one still being written counts, since it may fail.
+fn autosave(app: &mut LocalRasterApp) -> Option<std::time::Duration> {
     let fh = &app.session.prefs().file_handling;
     let (on, minutes) = (fh.autosave, fh.autosave_minutes.max(1));
-    if app.services.autosave.is_none() {
-        return;
-    }
+    app.services.autosave.as_ref()?;
     // Poll each frame, including frames before the next autosave interval, so failures are visible.
     take_autosave_results(app);
     let now = crate::gpu_canvas::now_ms();
     discard_stale_copies(app, now, true);
     if !on {
-        return;
+        return None;
     }
     let interval = minutes as f64 * 60_000.0;
     if app.prefs_rt.next_autosave_ms == 0.0 || app.prefs_rt.next_autosave_ms > now + interval {
         app.prefs_rt.next_autosave_ms = now + interval;
-        return;
+    } else if now >= app.prefs_rt.next_autosave_ms {
+        app.prefs_rt.next_autosave_ms = now + interval;
+        queue_recovery_copies(app);
     }
-    if now < app.prefs_rt.next_autosave_ms {
-        return;
-    }
-    app.prefs_rt.next_autosave_ms = now + interval;
-    queue_recovery_copies(app);
+    let owed = app.session.documents().iter().any(|d| d.is_dirty() && app.prefs_rt.autosaved.get(&d.doc.id) != Some(&d.revision));
+    let wait = std::time::Duration::try_from_secs_f64((app.prefs_rt.next_autosave_ms - now) / 1000.0).unwrap_or_default();
+    owed.then_some(wait)
 }
 
 /// Try the deletions that were refused on the next tick (tests).

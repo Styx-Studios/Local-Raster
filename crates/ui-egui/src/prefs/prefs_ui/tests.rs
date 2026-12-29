@@ -2047,3 +2047,58 @@ fn reset_section_on_type_keeps_the_favourite_fonts() {
     assert_eq!(prefs.favorite_fonts, ["Bebas Neue"], "the favourites are kept");
     assert_eq!(stored(&store)["type"]["favoriteFonts"], json!(["Bebas Neue"]));
 }
+
+/// When `tick` asks for the next frame with nothing else going on.
+fn next_frame(app: &mut LocalRasterApp, ctx: &egui::Context) -> std::time::Duration {
+    // The first passes ask for more by themselves.
+    let mut delay = std::time::Duration::ZERO;
+    for _ in 0..4 {
+        let mut output = ctx.run_ui(Default::default(), |ui| tick(app, ui.ctx()));
+        output.textures_delta.clear();
+        delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+    }
+    delay
+}
+
+/// No frame comes by itself while nobody touches the app: autosave asks for the one it needs, and for none when there is
+/// nothing to write.
+#[test]
+fn autosave_wakes_an_idle_app_only_when_a_copy_is_owed() {
+    type Answers = Arc<Mutex<Vec<(u64, u64, Result<(), String>)>>>;
+    let (asked, answers) = (Arc::new(Mutex::new(Vec::new())), Answers::default());
+    let (log, ready) = (asked.clone(), answers.clone());
+    let services = crate::Services {
+        autosave: Some(Box::new(move |doc: &Arc<localraster_doc::Document>, rev: u64, _path: Option<&str>| {
+            log.lock().unwrap().push((doc.id.0, rev));
+            Ok(())
+        })),
+        autosave_results: Some(Box::new(move || std::mem::take(&mut *ready.lock().unwrap()))),
+        ..Default::default()
+    };
+    let mut app = LocalRasterApp::new(localraster_engine::Session::new(), services);
+    let ctx = egui::Context::default();
+    app.run("file.new", json!({"width": 8, "height": 8})).unwrap();
+    app.run("prefs.set", json!({"path": "fileHandling.autosaveMinutes", "value": 5})).unwrap();
+    let interval = std::time::Duration::from_secs(5 * 60);
+    assert!(next_frame(&mut app, &ctx) > interval, "an unchanged document needs no copy");
+
+    app.run("edit.fill", json!({"color": "#ff0000"})).unwrap();
+    let delay = next_frame(&mut app, &ctx);
+    assert!(delay <= interval && delay > interval / 2, "the frame of the next copy, not one before: {delay:?}");
+
+    // Being written: somebody has to look at how it went, or a copy that failed is never tried again.
+    autosave_now(&mut app);
+    assert!(next_frame(&mut app, &ctx) <= interval);
+    let (id, rev) = asked.lock().unwrap()[0];
+    answers.lock().unwrap().push((id, rev, Err("the disk is full".into())));
+    assert!(next_frame(&mut app, &ctx) <= interval, "it failed: still owed");
+    autosave_now(&mut app);
+    next_frame(&mut app, &ctx);
+    assert_eq!(asked.lock().unwrap().len(), 2, "tried again");
+    answers.lock().unwrap().push((id, rev, Ok(())));
+    assert!(next_frame(&mut app, &ctx) > interval, "written: nothing more to do");
+
+    app.run("edit.fill", json!({"color": "#00ff00"})).unwrap();
+    app.run("prefs.set", json!({"path": "fileHandling.autosave", "value": false})).unwrap();
+    assert!(next_frame(&mut app, &ctx) > interval, "autosave off");
+}
