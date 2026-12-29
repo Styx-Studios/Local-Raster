@@ -44,6 +44,8 @@ roxmltree = "0.21"
 craft-update = { workspace = true }
 # Linux: the desktop's light/dark choice for the System theme (inert elsewhere).
 craft-desktop-theme = { workspace = true }
+# Windows: the OpenGL driver, tried in a copy of the app before the window loads it (gpu_startup.rs).
+craft-platform = { workspace = true, features = ["eframe"] }
 rfd = { workspace = true }
 arboard = { version = "3.7", features = ["wayland-data-control"] }
 open = "5"

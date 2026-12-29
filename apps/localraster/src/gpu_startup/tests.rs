@@ -601,7 +601,7 @@ fn dx12_compiler_is_fxc_or_dxc_beside_the_exe() {
     // The app's setup replaces wgpu's default (`Auto`: DXC by name from the search path).
     let mut setup = egui_wgpu::WgpuSetup::without_display_handle();
     let plan = plan(Auto, None, None, false, Os::Windows);
-    configure(&mut setup, &plan, Os::Windows, None, Arc::new(Mutex::new(None)), Arc::default());
+    configure(&mut setup, &plan, Os::Windows, None, Arc::new(Mutex::new(None)), Arc::default(), || None);
     let egui_wgpu::WgpuSetup::CreateNew(create) = &setup else { panic!("a new instance") };
     if std::env::var_os("WGPU_DX12_COMPILER").is_none() {
         let safe = match &create.instance_descriptor.backend_options.dx12.shader_compiler {
@@ -625,14 +625,63 @@ fn intel_macs_skip_the_indirect_validation_shaders() {
         let mut setup = egui_wgpu::WgpuSetup::without_display_handle();
         let egui_wgpu::WgpuSetup::CreateNew(before) = &setup else { panic!("a new instance") };
         let before = before.instance_descriptor.flags;
-        configure(&mut setup, &plan(Auto, None, None, safe_gpu, os), os, None, Arc::new(Mutex::new(None)), Arc::default());
+        configure(&mut setup, &plan(Auto, None, None, safe_gpu, os), os, None, Arc::new(Mutex::new(None)), Arc::default(), || None);
         let egui_wgpu::WgpuSetup::CreateNew(create) = &setup else { panic!("a new instance") };
         assert_eq!(create.instance_descriptor.flags, before, "{os:?}: flags untouched");
     }
     if cfg!(target_arch = "x86_64") && std::env::var_os("WGPU_VALIDATION_INDIRECT_CALL").is_none() {
         let mut setup = egui_wgpu::WgpuSetup::without_display_handle();
-        configure(&mut setup, &plan(Auto, None, None, false, Os::Mac), Os::Mac, None, Arc::new(Mutex::new(None)), Arc::default());
+        configure(&mut setup, &plan(Auto, None, None, false, Os::Mac), Os::Mac, None, Arc::new(Mutex::new(None)), Arc::default(), || None);
         let egui_wgpu::WgpuSetup::CreateNew(create) = &setup else { panic!("a new instance") };
         assert!(!create.instance_descriptor.flags.contains(wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL));
     }
+}
+
+/// The copy of the app that tries the driver costs a start of the program: only a start about to load OpenGL pays it.
+#[test]
+fn opengl_is_tried_only_by_a_windows_start_that_would_load_it() {
+    use wgpu::Backends as B;
+    let default = B::PRIMARY | B::GL;
+    let asked = std::cell::Cell::new(0);
+    let refuse = || {
+        asked.set(asked.get() + 1);
+        Some("it fell".to_string())
+    };
+    let auto = plan(Auto, None, None, false, Os::Windows);
+    let chosen = plan(Gl, None, None, false, Os::Windows);
+    // Nothing to ask: no OpenGL in the instance, the person's own `WGPU_BACKEND`, a system with no copy to ask.
+    let env = plan(Auto, None, Some("gl"), false, Os::Windows);
+    let cpu = plan(Auto, None, None, true, Os::Windows);
+    for (backends, plan, os) in [
+        (B::PRIMARY, &auto, Os::Windows),
+        (B::DX12, &cpu, Os::Windows),
+        (B::GL, &env, Os::Windows),
+        (default, &auto, Os::Other),
+        (B::GL, &chosen, Os::Other),
+        (default, &auto, Os::Mac),
+    ] {
+        assert_eq!(without_refused_opengl(backends, plan, os, refuse), (backends, None), "{backends:?} {os:?}");
+    }
+    assert_eq!(asked.get(), 0);
+    // DX12 has no adapter: the rest of egui's default is still tried.
+    let refused = |nothing_left| Some(OpenGlRefused { why: "it fell".into(), nothing_left });
+    assert_eq!(without_refused_opengl(default, &auto, Os::Windows, refuse), (B::PRIMARY, refused(false)));
+    // The person chose it: there is nothing else.
+    assert_eq!(without_refused_opengl(B::GL, &chosen, Os::Windows, refuse), (B::empty(), refused(true)));
+    assert_eq!(asked.get(), 2);
+    // A driver that loads stays.
+    assert_eq!(without_refused_opengl(B::GL, &chosen, Os::Windows, || None), (B::GL, None));
+}
+
+/// The instance the window makes never has the OpenGL that was refused.
+#[test]
+fn a_refused_opengl_is_not_in_the_instance() {
+    let mut setup = egui_wgpu::WgpuSetup::without_display_handle();
+    let plan = plan(Gl, None, None, false, Os::Windows);
+    let refused = configure(&mut setup, &plan, Os::Windows, None, Arc::new(Mutex::new(None)), Arc::default(), || Some("it fell".into()));
+    let egui_wgpu::WgpuSetup::CreateNew(create) = &setup else { panic!("a new instance") };
+    assert!(create.instance_descriptor.backends.is_empty(), "{:?}", create.instance_descriptor.backends);
+    assert_eq!(refused, Some(OpenGlRefused { why: "it fell".into(), nothing_left: true }));
+    // It goes on as graphics that failed: the next start, if this one falls too, is a safer one.
+    assert!(keep_marker_after_error(&plan, Os::Windows));
 }

@@ -52,6 +52,7 @@ craft-update = { version = "=0.1.0", path = "libs/craft-libs/crates/update/", fe
 # Linux: the desktop's light/dark choice reaches `ctx.system_theme()` (winit reports none there);
 # source of truth in local-libs, vendored here and replicated by its sync.ps1.
 craft-desktop-theme = { path = "libs/craft-libs/crates/desktop-theme/" }
+craft-platform = { path = "libs/craft-libs/crates/platform/" }
 # The suite's icons for shared concepts (theme, settings, help, search…) and the theme button; the command
 # palette. Source of truth in local-libs, vendored here and replicated by its sync.ps1.
 craft-icons = { path = "libs/craft-libs/crates/icons/", features = ["egui"] }

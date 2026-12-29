@@ -17,6 +17,10 @@
 //! start doesn't load the Intel Vulkan driver either. `WGPU_BACKEND` still overrides everything,
 //! and `--safe-gpu` forces the CPU path for one launch.
 //!
+//! On Windows an OpenGL driver that faults as it loads (AMD's `atio6axx.dll`) takes no start down: before an instance that
+//! has OpenGL, a copy of the app loads the driver ([`without_refused_opengl`]). When the copy falls, OpenGL is left out, and
+//! a start that had nothing else goes on as one whose graphics failed: CPU mode, or the failure dialog.
+//!
 //! "CPU" composites on the CPU and draws the window with a software adapter where the platform
 //! has one (WARP on Windows, llvmpipe over GL elsewhere). On Linux a GL adapter that can't present
 //! (NVIDIA's EGL, which also hides llvmpipe) falls back to a Vulkan adapter for the window only
@@ -228,6 +232,32 @@ pub fn windows_auto_backends(plan: &Plan, os: Os, dx12_vendors: impl FnOnce() ->
     Some(if vendors.contains(&INTEL) { wgpu::Backends::DX12 } else { wgpu::Backends::PRIMARY })
 }
 
+/// OpenGL is out of this start: its driver ended, or never answered, the copy of the app that tried it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenGlRefused {
+    /// In English, for the log, System Info and the failure dialog.
+    pub why: String,
+    /// It was the only backend: nothing is left to open the window with, and no instance may be made.
+    pub nothing_left: bool,
+}
+
+/// `chosen` without OpenGL when its driver would take the app down as it loads: `refusal` says why, from a copy of the app
+/// that tried it (`craft_platform::graphics::OpenGlProbe`). Only Windows has that copy, and it is asked only when OpenGL is
+/// about to be loaded: it takes a start of the program, and seconds with a driver that hangs. `WGPU_BACKEND` is not second-guessed.
+pub fn without_refused_opengl(
+    chosen: wgpu::Backends,
+    plan: &Plan,
+    os: Os,
+    refusal: impl FnOnce() -> Option<String>,
+) -> (wgpu::Backends, Option<OpenGlRefused>) {
+    if os != Os::Windows || plan.env.is_some() || !chosen.contains(wgpu::Backends::GL) {
+        return (chosen, None);
+    }
+    let Some(why) = refusal() else { return (chosen, None) };
+    let left = chosen.difference(wgpu::Backends::GL);
+    (left, Some(OpenGlRefused { why, nothing_left: left.is_empty() }))
+}
+
 /// The PCI vendor ids of the DX12 adapters, from a DX12-only instance (DXGI, no Vulkan driver)
 /// with `desc`'s flags and backend options (the shader compiler from [`dx12_compiler`]).
 fn dx12_vendors(desc: &wgpu::InstanceDescriptor) -> Vec<u32> {
@@ -379,7 +409,17 @@ fn skips_indirect_validation(os: Os, intel: bool) -> bool {
 /// Configure eframe's wgpu setup for `plan`: instance backends, the DX12 shader compiler, adapter
 /// selection (Intel and Qualcomm on Windows, software adapters for `cpu`) and the marker update
 /// once the adapter is chosen. `note` receives a remark for System Info (e.g. the DX12 default).
-pub fn configure(setup: &mut egui_wgpu::WgpuSetup, plan: &Plan, os: Os, wanted: Option<String>, sentinel: SharedSentinel, note: Arc<Mutex<Option<String>>>) {
+/// `opengl_refusal` is asked as [`without_refused_opengl`] says; what it kept out is returned.
+pub fn configure(
+    setup: &mut egui_wgpu::WgpuSetup,
+    plan: &Plan,
+    os: Os,
+    wanted: Option<String>,
+    sentinel: SharedSentinel,
+    note: Arc<Mutex<Option<String>>>,
+    opengl_refusal: impl FnOnce() -> Option<String>,
+) -> Option<OpenGlRefused> {
+    let mut refused = None;
     if let egui_wgpu::WgpuSetup::CreateNew(create) = setup {
         if let Some(b) = backends(plan, os) {
             create.instance_descriptor.backends = b;
@@ -396,6 +436,7 @@ pub fn configure(setup: &mut egui_wgpu::WgpuSetup, plan: &Plan, os: Os, wanted: 
         if let Some(b) = narrowed {
             create.instance_descriptor.backends = b;
         }
+        (create.instance_descriptor.backends, refused) = without_refused_opengl(create.instance_descriptor.backends, plan, os, opengl_refusal);
         let vulkan_left_out = narrowed.is_some_and(|b| !b.contains(wgpu::Backends::VULKAN));
         let wanted = applicable_adapter(wanted, plan.backend, ADAPTER_CHOICE);
         let select = wanted.is_some() || (plan.env.is_none() && (plan.backend == GpuBackend::Cpu || (plan.backend == GpuBackend::Auto && os == Os::Windows)));
@@ -447,6 +488,7 @@ pub fn configure(setup: &mut egui_wgpu::WgpuSetup, plan: &Plan, os: Os, wanted: 
             }
         }
     });
+    refused
 }
 
 /// What a previous start left behind.

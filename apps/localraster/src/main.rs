@@ -410,6 +410,26 @@ fn opening<'app>(name: &'app str, options: eframe::NativeOptions, create: eframe
     move || eframe::run_native(name, options, create)
 }
 
+/// [`opening`], or its failure without a window: `no_graphics` says why there is nothing to draw one with. The error is the one
+/// of graphics that failed, so the start goes on the same way: CPU mode, or the dialog.
+fn opening_unless(no_graphics: Option<String>, open: impl FnOnce() -> eframe::Result) -> impl FnOnce() -> eframe::Result {
+    move || match no_graphics {
+        Some(why) => Err(eframe::Error::Wgpu(eframe::egui_wgpu::WgpuError::CustomNativeAdapterSelectionError(why))),
+        None => open(),
+    }
+}
+
+/// The arguments of the relaunch in CPU mode, from this start's. `--safe-gpu` first: after a `--`, it would be a file name.
+fn relaunch_args(args: impl Iterator<Item = std::ffi::OsString>) -> Vec<std::ffi::OsString> {
+    std::iter::once("--safe-gpu".into()).chain(args).collect()
+}
+
+/// The remarks on how the graphics were chosen, as one text.
+fn remarks<const N: usize>(remarks: [Option<String>; N]) -> Option<String> {
+    let said: Vec<String> = remarks.into_iter().flatten().collect();
+    (!said.is_empty()).then(|| said.join(". "))
+}
+
 /// How a start ended.
 struct Finished {
     /// What `main` answers with.
@@ -490,6 +510,8 @@ fn run<C>(
 }
 
 fn main() -> eframe::Result {
+    // Before anything with an effect: in the copy of the app that tries the OpenGL driver, this never returns.
+    let opengl = craft_platform::graphics::answer_opengl_probe();
     // First, so the panic hook and every start-up warning are recorded (`logging`).
     let logger = logging::install();
     crash_guard::install_hook();
@@ -625,7 +647,12 @@ fn main() -> eframe::Result {
         localraster_engine::legacy_env::var("LOCALRASTER_GPU_ADAPTER").ok().as_deref(),
         &gpu_startup::read_gpu_adapter(services::prefs_file().as_deref()),
     );
-    gpu_startup::configure(&mut options.wgpu_options.wgpu_setup, &plan, os, wanted_adapter, sentinel.clone(), gpu_note.clone());
+    let opengl_refused =
+        gpu_startup::configure(&mut options.wgpu_options.wgpu_setup, &plan, os, wanted_adapter, sentinel.clone(), gpu_note.clone(), || opengl.refusal());
+    let opengl_note = opengl_refused.as_ref().map(|refused| {
+        log::warn!("no OpenGL in this start: {}", refused.why);
+        format!("OpenGL is left out: {}", refused.why)
+    });
     // Preferences › Performance › Low-Latency Drawing (#1343): without vsync a stroke shows about
     // 50 ms sooner; wgpu picks Immediate, else Mailbox, else Fifo by what the driver offers.
     if gpu_startup::read_low_latency(services::prefs_file().as_deref()) {
@@ -648,7 +675,8 @@ fn main() -> eframe::Result {
     // For the failure dialog below: the plan itself moves into the window closure. With
     // `WGPU_BACKEND` set (`plan.env`) wgpu picks the backend, so name that rather than `auto`.
     let started_renderer = plan.env.clone().unwrap_or_else(|| plan.backend.name().to_string());
-    let started_note = plan.reason.clone();
+    let started_note = remarks([plan.reason.clone(), opengl_note]);
+    let window_note = started_note.clone();
     let app_created = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let created_in_callback = app_created.clone();
     let started_sentinel = sentinel.clone();
@@ -723,10 +751,7 @@ fn main() -> eframe::Result {
                 app.stroke_trace.set(v);
             }
             info.selected = if plan.env.is_some() { "env".into() } else { plan.backend.name().to_string() };
-            info.fallback = match (plan.reason.clone(), gpu_note.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()) {
-                (Some(reason), Some(note)) => Some(format!("{reason}. {note}")),
-                (reason, note) => reason.or(note),
-            };
+            info.fallback = remarks([window_note, gpu_note.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()]);
             info.canvas = "cpu".into();
             if let Some(rs) = cc.wgpu_render_state.clone() {
                 app.perf.gpu_info.set_adapter(&rs.adapter.get_info());
@@ -849,6 +874,7 @@ fn main() -> eframe::Result {
             Ok(Box::new(app))
         }),
     );
+    let open = opening_unless(opengl_refused.filter(|refused| refused.nothing_left).map(|refused| refused.why), open);
     let held = Held {
         #[cfg(not(target_os = "macos"))]
         instance: single_instance.as_ref(),
@@ -857,10 +883,8 @@ fn main() -> eframe::Result {
         keep_marker,
     };
     let relaunch = |reason: &str| {
-        // `--safe-gpu` first: after a `--`, it would be a file name.
         std::process::Command::new(std::env::current_exe()?)
-            .arg("--safe-gpu")
-            .args(std::env::args_os().skip(1))
+            .args(relaunch_args(std::env::args_os().skip(1)))
             .env_remove("WGPU_BACKEND")
             .env("LOCALRASTER_GPU_STARTUP_FAILURE", reason)
             .spawn()
@@ -916,6 +940,42 @@ mod tests {
         assert!(super::early_failure(&mut fails, Duration::from_secs(60)).is_some());
         let mut ends_well = run("--exact");
         assert!(super::early_failure(&mut ends_well, Duration::from_secs(60)).is_none());
+    }
+
+    #[test]
+    fn main_answers_the_opengl_probe_first() {
+        assert_eq!(craft_platform::graphics::main_answers_first(include_str!("main.rs")), Ok(()));
+    }
+
+    /// The probe's request is one argument alone: the relaunch always has its own before it.
+    #[test]
+    fn the_relaunch_is_never_taken_for_the_copy_that_tries_opengl() {
+        let args = |args: &[&str]| super::relaunch_args(args.iter().map(std::ffi::OsString::from));
+        assert_eq!(args(&[]), ["--safe-gpu"]);
+        assert_eq!(args(&["--probe-opengl-driver"]), ["--safe-gpu", "--probe-opengl-driver"]);
+        assert_eq!(args(&["--", "a.psd"]), ["--safe-gpu", "--", "a.psd"]);
+    }
+
+    /// OpenGL was all the person chose, and its driver would end the app: no window is tried, and CPU mode starts.
+    #[test]
+    fn a_start_with_no_backend_left_goes_on_in_cpu_mode() {
+        let opened = std::cell::Cell::new(false);
+        let window = || {
+            opened.set(true);
+            Ok(())
+        };
+        let result = super::opening_unless(Some("no adapter: it fell".into()), window)();
+        assert!(!opened.get(), "the driver would be loaded");
+        let (finished, steps) = finish(result, true, None);
+        assert!(finished.result.is_ok() && finished.untold.is_none());
+        assert_eq!(steps, ["started", "waited for"]);
+        assert!(super::opening_unless(None, window)().is_ok() && opened.get());
+    }
+
+    #[test]
+    fn remarks_are_one_text() {
+        assert_eq!(super::remarks([None, None]), None);
+        assert_eq!(super::remarks([Some("a".into()), None, Some("b".into())]).as_deref(), Some("a. b"));
     }
 
     fn renderer_failure() -> eframe::Result {
