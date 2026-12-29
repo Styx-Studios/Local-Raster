@@ -149,6 +149,7 @@ fn only_the_keys_of_the_brush_work_behind_its_picker() {
         press(&mut h, key);
     }
     // On Windows Shift+Delete arrives as a Cut.
+    ctx.set_os(egui::os::OperatingSystem::Windows);
     h.event_modifiers(Event::Cut, Modifiers::SHIFT);
     h.run_steps(2);
     assert_untouched(&h, Tool::Brush, "the brush picker");
@@ -215,6 +216,8 @@ fn the_menus_of_a_document_go_with_it() {
             h.run_steps(3);
             assert_eq!(open_menus(&h), 1, "{what} is open");
             if closed {
+                // Even in the pass that opened it.
+                open(h.state_mut(), &ctx);
                 h.state_mut().session.close(0);
             } else {
                 h.state_mut().run("file.new", json!({"width": 200, "height": 200})).unwrap();

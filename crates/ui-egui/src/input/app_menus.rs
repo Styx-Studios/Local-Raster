@@ -127,8 +127,7 @@ fn only_of_the_brush(ctx: &Context, tool: Tool) -> bool {
             Event::Key { key, physical_key, pressed: true, .. } => {
                 crate::opacity_keys::is_digit(*key, *physical_key) && !crate::opacity_keys::of_the_layer(tool)
             }
-            // Shift+Delete, on Windows.
-            Event::Cut | Event::Copy | Event::Paste(_) => false,
+            // The clipboard's events are presses by now (`shortcuts::clipboard_keys`).
             _ => true,
         })
     })
