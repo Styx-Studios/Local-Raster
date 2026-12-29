@@ -452,8 +452,9 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
     if ours && modal.should_close() {
         answer = Some(Answer::Cancel);
     }
-    // Enter takes the default answer, unless Tab focused a button: that one took the Enter as a click.
-    if ours && answer.is_none() && answer_keys::take(ctx, Key::Enter) {
+    // Enter takes the default answer, unless Tab focused a button: that one took the Enter as a click. With the focus on
+    // anything that is no answer, it says nothing.
+    if ours && answer.is_none() && answer_keys::take(ctx, Key::Enter) && ctx.memory(|m| m.focused()).is_none() {
         answer = buttons.iter().find(|b| b.0 == ButtonRole::Default).map(|b| b.4);
     }
     if let Some(answer) = answer {

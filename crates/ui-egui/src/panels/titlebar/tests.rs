@@ -280,51 +280,142 @@ fn the_caption_buttons_work_with_a_modal_open() {
     }
 }
 
-/// The whole app, with work that isn't saved: its X asks about it over a dialog, the progress of a job and the question about
-/// another command, as Alt+F4 does.
+/// The whole app, `size` large and with work that isn't saved, under what `over` names; true in the gate ends the job.
+fn covered_app(over: &str, size: egui::Vec2) -> (egui_kittest::Harness<'static, LocalRasterApp>, std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let mut app = LocalRasterApp::new(Session::new(), crate::Services::default());
+    app.custom_titlebar = true;
+    app.run("file.new", json!({"width": 8, "height": 8})).unwrap();
+    app.run("edit.fill", json!({"color": "#ff0000"})).unwrap();
+    let mut h = egui_kittest::Harness::builder().with_size(size).build_eframe(move |cc| {
+        LocalRasterApp::setup_context(&cc.egui_ctx, Default::default());
+        app
+    });
+    h.run_steps(4);
+    let (ctx, gate) = (h.ctx.clone(), std::sync::Arc::new(AtomicBool::new(false)));
+    let command = match over {
+        "File Info" => Some("file.fileInfo"),
+        "the question of Close" => Some("file.close"),
+        "the question of Revert" => Some("file.revert"),
+        "the progress of a job" => {
+            let opened = gate.clone();
+            let work = move |ctx: &localraster_engine::jobs::JobCtx| {
+                while !opened.load(Ordering::Relaxed) {
+                    ctx.check()?;
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                Ok(())
+            };
+            h.state_mut().session.start_job("test.slow", json!({}), "Slow Filter", true, work, |_, ()| Ok(json!({}))).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(1000));
+            None
+        }
+        _ => None,
+    };
+    if let Some(command) = command {
+        crate::menus::invoke(h.state_mut(), &ctx, command, json!({})).unwrap();
+    }
+    h.run_steps(4);
+    assert_eq!(h.ctx.memory(|m| m.top_modal_layer()).is_some(), over != "nothing", "{over}");
+    (h, gate)
+}
+
+const COVERS: [&str; 5] = ["nothing", "File Info", "the progress of a job", "the question of Close", "the question of Revert"];
+
+/// The command that waits for the answer about unsaved work.
+fn asked(h: &egui_kittest::Harness<'static, LocalRasterApp>) -> Option<String> {
+    crate::discard_ui::pending_command(h.state()).map(|(command, _)| command)
+}
+
+fn click_at(h: &mut egui_kittest::Harness<'static, LocalRasterApp>, at: Pos2) {
+    for event in [Event::PointerMoved(at), button(at, true, PointerButton::Primary), button(at, false, PointerButton::Primary)] {
+        h.event(event);
+        h.step();
+    }
+    h.run_steps(2);
+}
+
+/// The X asks about the work over a dialog, the progress of a job and the question about another command, as Alt+F4
+/// does; and the question is on top, for the pointer to answer.
 #[test]
 fn the_x_asks_to_leave_over_whatever_covers_the_window() {
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    for over in ["nothing", "File Info", "the progress of a job", "the question of Close"] {
-        let mut app = LocalRasterApp::new(Session::new(), crate::Services::default());
-        app.custom_titlebar = true;
-        app.run("file.new", json!({"width": 8, "height": 8})).unwrap();
-        app.run("edit.fill", json!({"color": "#ff0000"})).unwrap();
-        let mut h = egui_kittest::Harness::builder().with_size(vec2(1280.0, 800.0)).build_eframe(move |cc| {
-            LocalRasterApp::setup_context(&cc.egui_ctx, Default::default());
-            app
-        });
-        h.run_steps(4);
-        let (ctx, gate) = (h.ctx.clone(), Arc::new(AtomicBool::new(false)));
-        match over {
-            "File Info" => drop(crate::menus::invoke(h.state_mut(), &ctx, "file.fileInfo", json!({})).unwrap()),
-            "the question of Close" => drop(crate::menus::invoke(h.state_mut(), &ctx, "file.close", json!({})).unwrap()),
-            "the progress of a job" => {
-                let opened = gate.clone();
-                let work = move |ctx: &localraster_engine::jobs::JobCtx| {
-                    while !opened.load(Ordering::Relaxed) {
-                        ctx.check()?;
-                        std::thread::sleep(std::time::Duration::from_millis(1));
-                    }
-                    Ok(())
-                };
-                h.state_mut().session.start_job("test.slow", json!({}), "Slow Filter", true, work, |_, ()| Ok(json!({}))).unwrap();
-                std::thread::sleep(std::time::Duration::from_millis(1000));
+    use egui_kittest::kittest::Queryable;
+    for over in COVERS {
+        let (mut h, gate) = covered_app(over, vec2(1280.0, 800.0));
+        click_at(&mut h, pos2(1280.0 - BUTTON_WIDTH / 2.0, 14.0));
+        assert_eq!(asked(&h).as_deref(), Some("file.exit"), "the X did nothing over {over}");
+        gate.store(true, std::sync::atomic::Ordering::Relaxed);
+        if over != "the progress of a job" {
+            let cancel = h.get_by_label("(C)ancel").rect().center();
+            click_at(&mut h, cancel);
+            assert_eq!(asked(&h), None, "Cancel is out of reach over {over}");
+        }
+    }
+}
+
+/// The keyboard is the one of the dialog, question or progress in front: nothing of the title bar takes the focus.
+#[test]
+fn the_title_bar_takes_no_focus_from_what_covers_it() {
+    for size in [vec2(1280.0, 800.0), vec2(1920.0, 1080.0)] {
+        for over in COVERS.into_iter().filter(|over| *over != "nothing") {
+            let (mut h, gate) = covered_app(over, size);
+            let front = h.ctx.memory(|m| m.top_modal_layer()).expect("a modal");
+            for key in [egui::Key::Tab, egui::Key::ArrowRight, egui::Key::ArrowUp, egui::Key::ArrowLeft, egui::Key::ArrowDown] {
+                for _ in 0..4 {
+                    h.key_press(key);
+                    h.run_steps(2);
+                    let behind: Vec<_> = h.ctx.memory(|m| m.focus_candidates().iter().filter(|c| c.layer != front).map(|c| (c.id, c.layer)).collect());
+                    assert!(behind.is_empty(), "{over}, {key:?}: {behind:?}");
+                }
             }
-            _ => {}
+            gate.store(true, std::sync::atomic::Ordering::Relaxed);
         }
-        h.run_steps(4);
-        assert_eq!(h.ctx.memory(|m| m.top_modal_layer()).is_some(), over != "nothing", "{over}");
-        let x = pos2(1280.0 - BUTTON_WIDTH / 2.0, 14.0);
-        for event in [Event::PointerMoved(x), button(x, true, PointerButton::Primary), button(x, false, PointerButton::Primary)] {
-            h.event(event);
-            h.step();
-        }
+    }
+}
+
+/// The question about unsaved work in the whole app: the arrows and Tab go from one answer to the next and never out of them,
+/// so Enter answers what is lit.
+#[test]
+fn the_keyboard_stays_on_the_answers() {
+    use egui::Key;
+    use egui_kittest::kittest::Queryable;
+    type App = egui_kittest::Harness<'static, LocalRasterApp>;
+    fn press(h: &mut App, modifiers: egui::Modifiers, key: Key) {
+        h.key_press_modifiers(modifiers, key);
         h.run_steps(2);
-        let asked = crate::discard_ui::pending_command(h.state());
-        assert_eq!(asked.map(|(command, _)| command).as_deref(), Some("file.exit"), "the X did nothing over {over}");
-        gate.store(true, Ordering::Relaxed);
+    }
+    for size in [vec2(1280.0, 800.0), vec2(1920.0, 1080.0)] {
+        for (over, answers) in [("the question of Close", &["(Y)es", "(N)o", "(C)ancel"][..]), ("the question of Revert", &["(R)evert", "(C)ancel"][..])] {
+            let (mut h, _gate) = covered_app(over, size);
+            let (show, files) = crate::file_dialog::fake(vec![None]);
+            h.state_mut().services.file_dialog = Some(show);
+            let lit = |h: &App| answers.iter().copied().find(|l| h.get_by_label(l).is_focused());
+            assert_eq!(lit(&h), Some(answers[0]));
+            for _ in answers {
+                press(&mut h, egui::Modifiers::NONE, Key::Tab);
+            }
+            assert_eq!(lit(&h), Some(answers[0]), "Tab goes round, {over}, {size:?}");
+            for key in [Key::ArrowUp, Key::ArrowLeft, Key::ArrowDown, Key::ArrowRight, Key::Tab] {
+                for modifiers in [egui::Modifiers::NONE, egui::Modifiers::SHIFT] {
+                    for _ in 0..5 {
+                        press(&mut h, modifiers, key);
+                        assert!(lit(&h).is_some(), "{key:?} left the answers, {over}, {size:?}");
+                    }
+                }
+            }
+            while lit(&h) != Some(answers[0]) {
+                press(&mut h, egui::Modifiers::NONE, Key::Tab);
+            }
+            for _ in 0..3 {
+                press(&mut h, egui::Modifiers::NONE, Key::ArrowRight);
+            }
+            assert_eq!(lit(&h), Some("(C)ancel"));
+            let steps = h.state().session.active().expect("the document").history.past_len();
+            press(&mut h, egui::Modifiers::NONE, Key::Enter);
+            let doc = h.state().session.active().expect("the document is still open");
+            assert!(doc.is_dirty() && doc.history.past_len() == steps, "{over}");
+            assert_eq!((asked(&h), files.borrow().len()), (None, 0), "{over}, {size:?}");
+        }
     }
 }
 

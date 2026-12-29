@@ -418,6 +418,42 @@ fn enter_takes_the_default_answer_or_the_focused_button() {
     assert_eq!(docs_left(&h), Some(1), "Enter pressed the focused No");
 }
 
+/// Enter answers for the person only with the answer that is lit, or with nothing lit: not with the focus on something else.
+#[test]
+fn enter_says_nothing_with_the_focus_out_of_the_answers() {
+    let mut app = app_with_docs(1);
+    make_dirty(&mut app, 0);
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(800.0, 600.0)).build_ui_state(
+        |ui, (app, elsewhere): &mut (LocalRasterApp, Option<bool>)| {
+            show(app, ui.ctx());
+            egui::Area::new(egui::Id::unique("elsewhere")).order(egui::Order::Tooltip).show(ui.ctx(), |ui| {
+                let button = ui.button("Elsewhere");
+                match elsewhere.take() {
+                    Some(true) => button.request_focus(),
+                    Some(false) => ui.memory_mut(|m| m.stop_text_input()),
+                    None => {}
+                }
+            });
+            app.poll_file_dialog(ui.ctx(), None);
+        },
+        (app, None),
+    );
+    LocalRasterApp::setup_context(&h.ctx, Default::default());
+    let (show, files) = crate::file_dialog::fake(vec![None]);
+    h.state_mut().0.services.file_dialog = Some(show);
+    assert!(intercept(&mut h.state_mut().0, "file.close", &Value::Null));
+    h.run_steps(3);
+    for (elsewhere, saves) in [(true, 0), (false, 1)] {
+        h.state_mut().1 = Some(elsewhere);
+        h.run_steps(2);
+        assert_eq!(h.ctx.memory(|m| m.focused()).is_some(), elsewhere);
+        h.key_press(Key::Enter);
+        h.run_steps(2);
+        assert_eq!(files.borrow().len(), saves, "the focus is on something else: {elsewhere}");
+        assert!(h.state().0.discard.is_some());
+    }
+}
+
 #[test]
 fn saving_from_the_prompt_waits_for_the_save_dialog_then_closes() {
     use crate::{FileDialogAnswer, FileDialogReply};

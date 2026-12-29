@@ -66,7 +66,8 @@ pub(crate) fn modal_drag_overlay(ctx: &egui::Context) {
         return;
     }
     egui::Area::new(Id::unique("titlebar-modal-drag-overlay")).order(Order::Tooltip).fixed_pos(area.min).movable(false).sense(Sense::hover()).show(ctx, |ui| {
-        let response = ui.allocate_rect(area, Sense::click_and_drag());
+        // Not for the keyboard, which is the dialog's: no focus.
+        let response = ui.allocate_rect(area, Sense::CLICK | Sense::DRAG);
         if response.drag_started_by(PointerButton::Primary) {
             start_os_move(ctx);
         }
@@ -244,9 +245,26 @@ fn caption_id(c: Caption) -> Id {
     Id::unique(("titlebar-caption", c as u8))
 }
 
-/// Where the caption buttons were drawn last, and in which pass.
-fn caption_bar_id() -> Id {
-    Id::unique("titlebar-caption-bar")
+/// The bar of the caption buttons as drawn last.
+#[derive(Clone, Copy)]
+struct Captions {
+    pass: u64,
+    bar: Rect,
+    /// Something covers them, and [`modal_caption_buttons`] draws the ones that work.
+    covered: bool,
+}
+
+fn captions_id() -> Id {
+    Id::unique("titlebar-captions")
+}
+
+/// Which of the two sets of caption buttons.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Place {
+    /// In the title bar.
+    Bar,
+    /// Over what covers the title bar. The keyboard belongs to that, so they take no focus; a screen reader can click them.
+    Over,
 }
 
 fn maximized(ctx: &egui::Context) -> bool {
@@ -262,45 +280,57 @@ fn toggle_maximize(ctx: &egui::Context) {
 /// hits the outermost one. Close runs File › Exit, which asks about unsaved documents first. On
 /// Linux the buttons drag the window too, as GTK's and KDE's do.
 pub fn caption_buttons(app: &mut LocalRasterApp, ui: &mut Ui, bar: Rect) {
-    let pass = ui.ctx().cumulative_pass_nr();
-    ui.ctx().data_mut(|d| d.insert_temp(caption_bar_id(), (pass, bar)));
-    buttons(app, ui, bar, false);
+    let captions = Captions { pass: ui.ctx().cumulative_pass_nr(), bar, covered: captions_covered(app, ui.ctx(), bar) };
+    ui.ctx().data_mut(|d| d.insert_temp(captions_id(), captions));
+    buttons(app, ui, bar, Place::Bar);
+}
+
+/// Whether the caption buttons in `bar` are under a modal and can be
+/// drawn over it: no menu is open and no dialog was moved over them.
+fn captions_covered(app: &LocalRasterApp, ctx: &egui::Context, bar: Rect) -> bool {
+    let modal = ctx.memory(|m| m.top_modal_layer()).is_some();
+    if !modal || egui::Popup::is_any_open(ctx) {
+        return false;
+    }
+    let content = ctx.content_rect();
+    layout(&style(app, ctx), bar, bar.left().max(content.left()), bar.right().min(content.right()))
+        .iter()
+        .all(|(_, r, _)| crate::dialogs::titlebar_drag_area_is_clear(ctx, *r))
 }
 
 /// The caption buttons again, over the modal that covers the ones of the title bar: a dialog, a question or the progress of
 /// a job is the app's own, and the window is still minimized, maximized and closed as with the system's title bar. Close
 /// asks to leave as Alt+F4 does (`discard_ui::guard_window_close`). They show only under the pointer.
 pub(crate) fn modal_caption_buttons(app: &mut LocalRasterApp, ctx: &egui::Context) {
-    let Some((pass, bar)) = ctx.data(|d| d.get_temp::<(u64, Rect)>(caption_bar_id())) else { return };
-    // Not hidden since, with the rest of the title bar.
-    if pass != ctx.cumulative_pass_nr() || ctx.memory(|m| m.top_modal_layer()).is_none() || egui::Popup::is_any_open(ctx) {
-        return;
-    }
-    let content = ctx.content_rect();
-    let s = style(app, ctx);
-    let clear = layout(&s, bar, bar.left().max(content.left()), bar.right().min(content.right()))
-        .iter()
-        .all(|(_, r, _)| crate::dialogs::titlebar_drag_area_is_clear(ctx, *r));
-    if !clear {
+    let Some(Captions { pass, bar, covered }) = ctx.data(|d| d.get_temp(captions_id())) else { return };
+    // Drawn in this pass: not hidden since, with the rest of the title bar.
+    if pass != ctx.cumulative_pass_nr() || !covered {
         return;
     }
     egui::Area::new(Id::unique("titlebar-modal-captions")).order(Order::Tooltip).fixed_pos(bar.min).movable(false).sense(Sense::hover()).show(ctx, |ui| {
-        ui.set_clip_rect(content);
-        buttons(app, ui, bar, true);
+        ui.set_clip_rect(ctx.content_rect());
+        buttons(app, ui, bar, Place::Over);
     });
 }
 
-/// The buttons at the ends of `bar`; `over` a modal, with the title bar's own still drawn behind it.
-fn buttons(app: &mut LocalRasterApp, ui: &mut Ui, bar: Rect, over: bool) {
+/// The buttons at the ends of `bar`.
+fn buttons(app: &mut LocalRasterApp, ui: &mut Ui, bar: Rect, place: Place) {
     let t = Tokens::get(ui.ctx());
     let s = style(app, ui.ctx());
     let max = maximized(ui.ctx());
     let content = ui.ctx().content_rect();
     let windows = s.family == CaptionFamily::Windows;
+    let over = place == Place::Over;
+    let sense = match place {
+        Place::Bar if windows => Sense::click(),
+        Place::Bar => Sense::click_and_drag(),
+        Place::Over if windows => Sense::CLICK,
+        Place::Over => Sense::CLICK | Sense::DRAG,
+    };
     let mut clicked = None;
     for (c, r, centre) in layout(&s, bar, bar.left().max(content.left()), bar.right().min(content.right())) {
         let id = if over { caption_id(c).with("over") } else { caption_id(c) };
-        let resp = ui.interact(r, id, if windows { Sense::click() } else { Sense::click_and_drag() });
+        let resp = ui.interact(r, id, sense);
         if resp.drag_started_by(PointerButton::Primary) {
             start_os_move(ui.ctx());
         }
