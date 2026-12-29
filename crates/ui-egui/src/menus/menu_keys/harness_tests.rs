@@ -392,6 +392,31 @@ fn alt_f4_is_no_tap_on_alt() {
     }
 }
 
+/// The keyboard was on the bar, or a letter would open a menu, when the window is asked to close: the question has it.
+#[test]
+fn a_request_to_close_takes_the_keyboard_off_the_bar() {
+    for answer in [egui::Key::Y, egui::Key::Escape] {
+        let mut h = Harness::builder().with_size(egui::vec2(1280.0, 800.0)).with_max_steps(64).build_eframe(|cc| {
+            LocalRasterApp::setup_context(&cc.egui_ctx, Default::default());
+            let mut app = app();
+            app.services.native_menu = None;
+            app.run("edit.fill", json!({"color": "#ff0000"})).unwrap();
+            app
+        });
+        let (show, asked) = crate::file_dialog::fake(vec![None]);
+        h.state_mut().services.file_dialog = Some(show);
+        h.run_steps(4);
+        key(&mut h, egui::Key::F10);
+        assert_eq!(Keys::current(&h.ctx).focus, Some(0));
+        h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+        h.run_steps(4);
+        assert!(h.state().discard.is_some(), "the question is up");
+        assert_eq!(Keys::current(&h.ctx).focus, None);
+        key(&mut h, answer);
+        assert_eq!((asked.borrow().len(), h.state().discard.is_some()), if answer == egui::Key::Y { (1, true) } else { (0, false) }, "{answer:?}");
+    }
+}
+
 /// Checked, unchecked and plain rows (and submenu headers) start their label at the same x, in
 /// any script: the checkmark column has a fixed width instead of padding characters (#5705).
 #[test]

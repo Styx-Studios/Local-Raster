@@ -334,8 +334,10 @@ impl Keys {
             }
         }
         // Alt+F4: the system keeps F4 to itself, so only Alt is seen going down and up around the request to close. The first
-        // Esc then left the bar instead of the question about unsaved work.
+        // Esc then left the bar instead of the question about unsaved work. With the keyboard on the bar already, it leaves.
         if ctx.input(|i| i.viewport().close_requested()) {
+            self.focus = None;
+            self.underline = false;
             self.alt_tap = false;
             tap = false;
         }
