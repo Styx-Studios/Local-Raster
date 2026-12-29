@@ -52,6 +52,8 @@ impl LocalRasterApp {
         // sees their released budget.
         self.drain_captures(ctx);
         self.drain_control(ctx);
+        let typing = ctx.text_edit_focused() || self.ui.text_edit.is_some();
+        crate::answer_keys::begin_pass(ctx, self.file_dialog_open(), typing);
         native_menu::run(self, ctx);
         view_cmds::leave_full_screen_without_document(self, ctx);
         // Switching tools commits, also between the Type and Type Mask tools.

@@ -260,6 +260,7 @@ pub(crate) fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
     let mut choose = false;
     let mut stop = false;
     let running = app.smart_svg.editing.iter().any(|edit| edit.target.doc == pending.target.doc && edit.target.contents_id == pending.target.contents_id);
+    crate::answer_keys::asking(ctx, egui::Id::unique("smart-svg-editor"));
     let modal = egui::Modal::new(egui::Id::unique("smart-svg-editor")).show(ctx, |ui| {
         let tokens = crate::theme::Tokens::get(ctx);
         ui.set_max_width(470.0);
@@ -337,7 +338,7 @@ pub(crate) fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
         }
         return;
     }
-    let enter = owns_keys && !modal.any_popup_open && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+    let enter = owns_keys && !modal.any_popup_open && crate::answer_keys::take(ctx, egui::Key::Enter);
     let ready = !app.file_dialog_open() && app.smart_svg.pending.as_ref().is_some_and(|pending| pending.editor != Editor::Program || pending.program.is_some());
     if ready
         && (ok || enter)

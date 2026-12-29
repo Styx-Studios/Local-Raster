@@ -397,7 +397,7 @@ pub fn body(app: &LocalRasterApp, ui: &mut egui::Ui, f: &mut Map<String, Value>,
             ui.colored_label(Tokens::get(ui.ctx()).text_dim, tl!("Invalid guide layout")).on_hover_text(error);
         }
     }
-    if outcome.is_none() && interactive && validate(app, f).is_ok() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+    if outcome.is_none() && interactive && validate(app, f).is_ok() && crate::answer_keys::pressed(ui.ctx()) {
         outcome = Some(true);
     }
     // The canvas paints before the dialog. Schedule the frame that displays this draft edit.

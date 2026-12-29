@@ -136,7 +136,7 @@ pub fn body(app: &LocalRasterApp, ui: &mut egui::Ui, f: &mut Map<String, Value>,
             }
         });
     });
-    if outcome.is_none() && interactive && problem(app, f).is_none() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+    if outcome.is_none() && interactive && problem(app, f).is_none() && crate::answer_keys::pressed(ui.ctx()) {
         outcome = Some(true);
     }
     outcome

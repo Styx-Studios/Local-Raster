@@ -69,6 +69,7 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
     let Some(p) = &mut app.dds_options else { return };
     let (mut ok, mut cancel) = (false, false);
     let mut options = p.options;
+    crate::answer_keys::asking(ctx, egui::Id::unique("dds-options"));
     let modal = egui::Modal::new(egui::Id::unique("dds-options")).show(ctx, |ui| {
         ui.set_max_width(340.0);
         ui.label(egui::RichText::new(tl!("DDS Options")).font(crate::theme::semibold(15.0)));
@@ -91,7 +92,7 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
     cancel |= modal.should_close();
     p.options = options;
     // A focused button takes Enter as its click without consuming the key: Enter on Cancel cancels.
-    if ok || (!cancel && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))) {
+    if ok || (!cancel && crate::answer_keys::take(ctx, egui::Key::Enter)) {
         let Some(p) = app.dds_options.take() else { return };
         let settings = ExportSettings { dds: p.options, ..app.save_settings() };
         let mut step = if p.record == "file.save" { serde_json::json!({}) } else { serde_json::json!({"path": p.path}) };

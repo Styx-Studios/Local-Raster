@@ -59,6 +59,7 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
     let Some(p) = &mut app.targa_options else { return };
     let (mut ok, mut cancel) = (false, false);
     let mut bits = p.bits;
+    crate::answer_keys::asking(ctx, egui::Id::unique("targa-options"));
     let modal = egui::Modal::new(egui::Id::unique("targa-options")).show(ctx, |ui| {
         ui.set_max_width(340.0);
         ui.label(egui::RichText::new(tl!("Targa Options")).font(crate::theme::semibold(15.0)));
@@ -78,7 +79,7 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
     cancel |= modal.should_close();
     p.bits = bits;
     // A focused button takes Enter as its click without consuming the key: Enter on Cancel cancels.
-    if ok || (!cancel && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))) {
+    if ok || (!cancel && crate::answer_keys::take(ctx, egui::Key::Enter)) {
         let Some(p) = app.targa_options.take() else { return };
         let settings = ExportSettings { tga_bits: Some(p.bits), ..app.save_settings() };
         // A plain Save writes whichever file the action is played on (#3531): no path.

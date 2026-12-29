@@ -453,6 +453,8 @@ pub(crate) fn handle_forwarded(app: &mut LocalRasterApp, ctx: &egui::Context, ev
     let (events_before, modifiers_before) = ctx.input_mut(|i| (std::mem::take(&mut i.events), std::mem::replace(&mut i.modifiers, modifiers)));
     let mut raw = egui::RawInput { events, ..Default::default() };
     clipboard_keys(ctx, typing, &mut raw);
+    // A held Enter commits nothing, as in the main window (`answer_keys::begin_pass`).
+    raw.events.retain(|e| typing || !matches!(e, egui::Event::Key { key: Key::Enter, pressed: true, repeat: true, .. }));
     ctx.input_mut(|i| i.events = raw.events);
     handle(app, ctx);
     ctx.input_mut(|i| {

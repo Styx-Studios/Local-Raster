@@ -342,6 +342,7 @@ pub(super) fn editor(app: &mut LocalRasterApp, ui: &mut egui::Ui, f: &mut Map<St
     let mut new_clicked = false;
     let mut commit_name = false;
     let mut preset: Option<String> = None;
+    crate::answer_keys::asking(&ctx, mem.with("modal"));
     let modal = egui::Modal::new(mem.with("modal")).show(&ctx, |ui| {
         ui.label(RichText::new(tl!("Contour Editor")).font(crate::theme::semibold(14.0)).color(t.text));
         ui.add_space(6.0);
@@ -484,7 +485,7 @@ pub(super) fn editor(app: &mut LocalRasterApp, ui: &mut egui::Ui, f: &mut Map<St
     if close.is_none() && modal.should_close() {
         close = Some(false);
     }
-    if close.is_none() && naming.is_none() && !commit_name && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+    if close.is_none() && naming.is_none() && !commit_name && crate::answer_keys::take(&ctx, egui::Key::Enter) {
         close = Some(true);
     }
     if let Some(keep) = close {

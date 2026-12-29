@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::LocalRasterApp;
+use crate::answer_keys;
 use crate::state::{Dialog, DialogKind};
 use crate::widgets::{ButtonRole, DialogButton, dialog_buttons};
 
@@ -446,20 +447,14 @@ fn button_row(
     ui: &mut egui::Ui,
     d: &Dialog,
     fields: &mut Fields,
-    id: egui::Id,
     interactive: bool,
     popup_blocks_enter: bool,
 ) -> (Option<bool>, bool) {
     let mut outcome: Option<bool> = None;
     let mut apply_requested = false;
     if matches!(d.kind, DialogKind::About | DialogKind::Error) {
-        // ↩ is OK too, as on every other dialog (#4872), from the frame after the
-        // alert appeared: the ↩ that raised it (committing a locked layer's Free
-        // Transform, say) must not close it again at once.
-        let seen = id.with("alert-seen");
-        let shown_before = ui.ctx().data(|m| m.get_temp::<bool>(seen).unwrap_or(false));
-        ui.ctx().data_mut(|m| m.insert_temp(seen, true));
-        let enter = interactive && shown_before && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        // ↩ is OK too, as on every other dialog (#4872).
+        let enter = interactive && answer_keys::pressed(ui.ctx());
         if dialog_buttons(ui, &[DialogButton::new(ButtonRole::Default, tl!("OK"), 84.0)]).is_some() || enter {
             outcome = Some(false);
         }
@@ -527,7 +522,7 @@ fn button_row(
             Some(ButtonRole::Cancel) => outcome = Some(false),
             Some(ButtonRole::Apply) => apply_requested = true,
             Some(_) => outcome = Some(true),
-            None if interactive && can_ok && !popup_blocks_enter && ui.input(|i| i.key_pressed(egui::Key::Enter)) => outcome = Some(true),
+            None if interactive && can_ok && !popup_blocks_enter && answer_keys::pressed(ui.ctx()) => outcome = Some(true),
             None => {}
         }
     }
@@ -594,6 +589,11 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
         let mut apply_requested = false;
         let title = display_title(&d);
         let id = egui::Id::unique(("dialog", d.id));
+        // The question that takes the keys: the ↩ that raised it (a palette command, a locked layer's Free Transform being
+        // committed) is not its answer.
+        if interactive {
+            answer_keys::asking(ctx, id);
+        }
         // Opens where the same dialog was last left (centred the first time), then its top-left
         // stays put (offset from the window's top-left, moved by dragging the title bar; view
         // state only, so egui memory): a dialog whose body grows, like Layer Style switching
@@ -712,7 +712,7 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
             if d.kind == DialogKind::LayerStyle || crate::guide_layout_ui::owns(&fields) || crate::brush_preset_dialog::owns(&fields) {
                 // These dialogs own their right-side actions and validate Enter themselves.
             } else if crate::color_picker_ui::owns(&fields) {
-                if interactive && outcome.is_none() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                if interactive && outcome.is_none() && answer_keys::pressed(ui.ctx()) {
                     outcome = Some(true);
                 }
             } else {
@@ -725,7 +725,7 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
                 // (larger) size, so a dialog whose body gets shorter would never shrink back.
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
-                    let (done, apply) = button_row(app, ui, &d, &mut fields, id, interactive, web && (web_popup_open || egui::Popup::is_any_open(ui.ctx())));
+                    let (done, apply) = button_row(app, ui, &d, &mut fields, interactive, web && (web_popup_open || egui::Popup::is_any_open(ui.ctx())));
                     outcome = done.or(outcome);
                     apply_requested |= apply;
                 });

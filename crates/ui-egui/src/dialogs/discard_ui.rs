@@ -10,6 +10,7 @@ use localraster_doc::DocId;
 use serde_json::{Value, json};
 
 use crate::LocalRasterApp;
+use crate::answer_keys;
 use crate::widgets::{ButtonRole, DialogButton};
 
 const EXIT: &str = "file.exit";
@@ -312,7 +313,16 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
     } else {
         vec![(ButtonRole::Default, "Yes", Some(Key::Y), 84.0, Answer::Save), (ButtonRole::Alternate, "No", Some(Key::N), 84.0, Answer::Discard), cancel]
     };
-    let mut answer = ctx.input_mut(|i| buttons.iter().find(|b| b.2.is_some_and(|k| i.consume_key(egui::Modifiers::NONE, k))).map(|b| b.4));
+    // One question per document, and per command: Close All asks the next one in the pass after an answer.
+    let question = egui::Id::unique(("discard-question", doc.0, exits, reverts));
+    let seen = answer_keys::asking(ctx, question);
+    let mut answer = None;
+    for (key, chosen) in buttons.iter().filter_map(|b| Some((b.2?, b.4))) {
+        // Taken in any case: a letter held since the last question doesn't reach anything else.
+        if answer_keys::take(ctx, key) && seen && answer.is_none() {
+            answer = Some(chosen);
+        }
+    }
     let labels = button_labels(mac, &buttons.iter().map(|b| (b.1, b.2)).collect::<Vec<_>>());
     let row: Vec<DialogButton> =
         buttons.iter().zip(&labels).map(|(b, label)| DialogButton::new(b.0, label, b.3).focus(focus && b.0 == ButtonRole::Default)).collect();
@@ -335,7 +345,7 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
         answer = Some(Answer::Cancel);
     }
     // Enter takes the default answer, unless Tab focused a button: that one took the Enter as a click.
-    if answer.is_none() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter)) {
+    if answer.is_none() && answer_keys::take(ctx, Key::Enter) {
         answer = buttons.iter().find(|b| b.0 == ButtonRole::Default).map(|b| b.4);
     }
     if let Some(answer) = answer {

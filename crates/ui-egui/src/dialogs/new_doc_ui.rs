@@ -490,7 +490,7 @@ fn save_preset(app: &mut crate::LocalRasterApp, ui: &mut egui::Ui, f: &mut Map<S
         }
     } else {
         // Consume before TextEdit sees Enter, so naming can never confirm the outer dialog.
-        let enter = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+        let enter = crate::answer_keys::take(ui.ctx(), egui::Key::Enter);
         let label = ui.label(tl!("Preset Name"));
         let mut name = get_s(f, "__presetName", "");
         ui.add(egui::TextEdit::singleline(&mut name).id_salt("document-preset-name").desired_width(240.0).char_limit(255)).labelled_by(label.id);

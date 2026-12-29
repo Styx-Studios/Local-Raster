@@ -886,7 +886,7 @@ pub fn body_with_response(app: &mut LocalRasterApp, ui: &mut egui::Ui, f: &mut M
         save_new_style(app, f);
     }
     contour::editor(app, ui, f);
-    if outcome.is_none() && interactive && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+    if outcome.is_none() && interactive && crate::answer_keys::pressed(ui.ctx()) {
         outcome = Some(true);
     }
     outcome
