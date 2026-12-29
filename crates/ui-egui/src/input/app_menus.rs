@@ -25,8 +25,13 @@ struct Menu {
     drawn_in: &'static str,
     open: fn(&LocalRasterApp, &Context) -> bool,
     keys: PlainKeys,
-    /// The menu is about what is in the document in front and goes with it: its area, and how to close it.
-    of_document: Option<(fn() -> Id, fn(&mut LocalRasterApp))>,
+    /// The menu is about what is in the document in front, and goes with it.
+    of_document: Option<OfDocument>,
+}
+
+struct OfDocument {
+    area: fn() -> Id,
+    close: fn(&mut LocalRasterApp),
 }
 
 const MENUS: &[Menu] = &[
@@ -34,19 +39,19 @@ const MENUS: &[Menu] = &[
         drawn_in: "canvas/canvas_tool_menu.rs",
         open: |app, _| app.ui.canvas_tool_menu.is_some(),
         keys: PlainKeys::Stop,
-        of_document: Some((crate::canvas_tool_menu::menu_id, |app| app.ui.canvas_tool_menu = None)),
+        of_document: Some(OfDocument { area: crate::canvas_tool_menu::menu_id, close: |app| app.ui.canvas_tool_menu = None }),
     },
     Menu {
         drawn_in: "canvas/layer_pick_ui.rs",
         open: |app, _| app.ui.layer_menu.is_some(),
         keys: PlainKeys::Stop,
-        of_document: Some((crate::layer_pick_ui::menu_id, |app| app.ui.layer_menu = None)),
+        of_document: Some(OfDocument { area: crate::layer_pick_ui::menu_id, close: |app| app.ui.layer_menu = None }),
     },
     Menu {
         drawn_in: "brush_mode_menu.rs",
         open: |app, _| app.ui.brush_mode_menu.is_some(),
         keys: PlainKeys::Stop,
-        of_document: Some((crate::brush_mode_menu::menu_id, crate::brush_mode_menu::close)),
+        of_document: Some(OfDocument { area: crate::brush_mode_menu::menu_id, close: crate::brush_mode_menu::close }),
     },
     Menu {
         drawn_in: "canvas/paint_mouse.rs",
@@ -78,7 +83,7 @@ pub(crate) fn tool_flyout_drawn(ctx: &Context) {
 pub(crate) fn begin_pass(app: &mut LocalRasterApp, ctx: &Context) {
     let front = app.session.active().map(|st| st.doc.id);
     for menu in MENUS {
-        let Some((area, close)) = menu.of_document else { continue };
+        let Some(OfDocument { area, close }) = &menu.of_document else { continue };
         let id = of_document_id(area());
         if !(menu.open)(app, ctx) {
             ctx.data_mut(|d| d.remove::<Option<DocId>>(id));
