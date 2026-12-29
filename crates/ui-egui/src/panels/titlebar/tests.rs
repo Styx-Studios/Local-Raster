@@ -1,5 +1,6 @@
 use super::*;
 use egui::{Event, Pos2, RawInput, ViewportId};
+use egui_kittest::kittest::NodeT;
 use localraster_engine::Session;
 
 /// #5826: the drag overlay under a dialog doesn't depend on the custom title bar. On macOS
@@ -350,6 +351,28 @@ fn the_x_asks_to_leave_over_whatever_covers_the_window() {
             click_at(&mut h, cancel);
             assert_eq!(asked(&h), None, "Cancel is out of reach over {over}");
         }
+    }
+}
+
+/// A screen reader finds each of the window's buttons once, whatever covers them, and it is the one that works.
+#[test]
+fn a_screen_reader_finds_each_button_of_the_window_once() {
+    use egui_kittest::kittest::Queryable;
+    for over in COVERS {
+        let (mut h, gate) = covered_app(over, vec2(1280.0, 800.0));
+        let in_the_corner = |r: Rect| r.left() >= 1280.0 - 3.0 * BUTTON_WIDTH - 1.0 && r.top() < 5.0;
+        let button = |n: &egui_kittest::kittest::AccessKitNode<'_>| {
+            n.role() == egui::accesskit::Role::Button || n.data().supports_action(egui::accesskit::Action::Click)
+        };
+        let mut found: Vec<_> = h.query_all(egui_kittest::kittest::by().predicate(button)).filter(|n| in_the_corner(n.rect())).collect();
+        found.sort_by(|a, b| a.rect().left().total_cmp(&b.rect().left()));
+        let names: Vec<_> = found.iter().map(|n| n.accesskit_node().label().unwrap_or_default()).collect();
+        assert_eq!(names, ["Minimize", "Maximize", "Close"], "{over}");
+        let close = found.pop().expect("the X");
+        close.click_accesskit();
+        h.run_steps(3);
+        assert_eq!(asked(&h).as_deref(), Some("file.exit"), "{over}");
+        gate.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 

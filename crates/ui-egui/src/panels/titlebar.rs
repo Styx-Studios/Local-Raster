@@ -261,8 +261,10 @@ fn captions_id() -> Id {
 /// Which of the two sets of caption buttons.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Place {
-    /// In the title bar.
+    /// In the title bar, with nothing over it.
     Bar,
+    /// In the title bar, under what covers it: a picture, that neither the keyboard nor a screen reader finds.
+    Covered,
     /// Over what covers the title bar. The keyboard belongs to that, so they take no focus; a screen reader can click them.
     Over,
 }
@@ -282,7 +284,7 @@ fn toggle_maximize(ctx: &egui::Context) {
 pub fn caption_buttons(app: &mut LocalRasterApp, ui: &mut Ui, bar: Rect) {
     let captions = Captions { pass: ui.ctx().cumulative_pass_nr(), bar, covered: captions_covered(app, ui.ctx(), bar) };
     ui.ctx().data_mut(|d| d.insert_temp(captions_id(), captions));
-    buttons(app, ui, bar, Place::Bar);
+    buttons(app, ui, bar, if captions.covered { Place::Covered } else { Place::Bar });
 }
 
 /// Whether the caption buttons in `bar` are under a modal and can be
@@ -324,6 +326,7 @@ fn buttons(app: &mut LocalRasterApp, ui: &mut Ui, bar: Rect, place: Place) {
     let sense = match place {
         Place::Bar if windows => Sense::click(),
         Place::Bar => Sense::click_and_drag(),
+        Place::Covered => Sense::hover(),
         Place::Over if windows => Sense::CLICK,
         Place::Over => Sense::CLICK | Sense::DRAG,
     };
@@ -351,6 +354,9 @@ fn buttons(app: &mut LocalRasterApp, ui: &mut Ui, bar: Rect, place: Place) {
             paint_windows_glyph(ui, c, max, r.center(), Stroke::new(1.0, ink));
         } else {
             paint_round(ui, &t, &s, c, max, centre, resp.hovered(), pressed);
+        }
+        if place == Place::Covered {
+            continue;
         }
         let tip = match c {
             Caption::Minimize => tl!("Minimize"),
