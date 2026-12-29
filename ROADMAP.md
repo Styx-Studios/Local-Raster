@@ -40,8 +40,7 @@ Beta needs ~75% ready and no blocking PSD gap.
     mirrors (crates/ui-egui/src/text/direction.rs).
 
 11. **The suite's graphics start:** `craft_platform::graphics::Launch` can replace `gpu_startup.rs` once it accepts the
-    app's own backends, lets the app ask the OpenGL probe and returns a failure before telling it (`AGENTS.md`, "Starting on
-    Windows").
+    app's own backends and returns a failure before telling it (`AGENTS.md`, "Starting on Windows").
 
 ## Languages
 

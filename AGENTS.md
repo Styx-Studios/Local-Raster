@@ -76,28 +76,36 @@ everywhere; the old name only survives where removing it would break an existing
 The app keeps its own graphics start, a declared exception to the suite's `craft_platform::graphics::Launch`: `Launch`
 replaces the backends the app chose, so the preference, the crash marker (`gpu-starting.json`) and `--safe-gpu` would
 decide nothing; it never uses Vulkan, the default here without an Intel adapter; it tells the person that nothing opens
-before the app has tried its own CPU mode; and with the app's adapter selector its second start is OpenGL alone. The
-suite's OpenGL probe can only be asked by `Launch`, so it is not used and `main` has no `answer_opengl_probe()`.
+before the app has tried its own CPU mode; and with the app's adapter selector its second start is OpenGL alone.
 
-What stands in its place: `auto` leaves OpenGL out of the instance whenever DirectX 12 lists an adapter, the software one
-(WARP) included. Nothing draws differently for it: `rank` puts OpenGL on Windows after every other adapter, WARP too,
-because it drew a black window (#5191, #1788). An OpenGL driver is still loaded when DirectX 12 lists nothing, when `gl`
-is chosen in Preferences and when `WGPU_BACKEND` asks for it; a driver that ends the process there leaves the marker, and
-the next start uses a safer backend. A renderer that fails without ending the process starts the app again with
-`--safe-gpu` (`run` in `main.rs`): a failure of that one within 15 seconds is this one's exit status, a later one is not.
-By then the first process has let go of the single instance, the control port and the GPU marker, but not of the log's
-lock: the new one writes `localraster-<pid>.log` for its whole session. The first one shows nothing while it waits. A
-start that fails says why itself and ends with 1 or 2; any other code within the 15 seconds is a crash, and the first
-process shows the dialog for it (not in a launch with `--control` or `LOCALRASTER_CONTROL_PORT`, nor from a terminal).
+From the suite it takes the OpenGL probe: an OpenGL driver that faults ends the process as it loads, so a copy of the app
+loads it first. `answer_opengl_probe()` is the first line of `main` (`main_answers_the_opengl_probe_first` refuses anything
+before it: the copy would do that too), and `configure` asks `refusal()` through `without_refused_opengl`: only on Windows,
+without `WGPU_BACKEND`, and only when the instance would have OpenGL, since the answer costs one more start of the program
+(10 seconds with a driver that hangs). A refused driver is never loaded. What is left of the backends is tried; with nothing
+left (`gl` chosen in Preferences) the start goes on as one whose graphics failed, below, without opening a window.
+
+What stands in its place: `auto` leaves OpenGL out of the instance whenever DirectX 12 lists an adapter, the software
+one (WARP) included. Nothing draws differently for it: `rank` puts OpenGL on Windows after every other adapter, WARP
+too, because it drew a black window (#5191, #1788). OpenGL is still in the instance when DirectX 12 lists nothing and
+when `gl` is chosen in Preferences, after the probe, and when `WGPU_BACKEND` asks for it, with no probe. A driver that
+ends the process all the same leaves the marker, and the next start uses a safer backend. A renderer that fails without
+ending the process starts the app again with `--safe-gpu` (`run` in `main.rs`): a failure of that one within 15 seconds
+is this one's exit status, a later one is not. By then the first process has let go of the single instance, the control
+port and the GPU marker, but not of the log's lock: the new one writes `localraster-<pid>.log` for its whole session.
+The first one shows nothing while it waits. A start that fails says why itself and ends with 1 or 2; any other code
+within the 15 seconds is a crash, and the first process shows the dialog for it (not in a launch with `--control` or
+`LOCALRASTER_CONTROL_PORT`, nor from a terminal).
 
 ## Closing (`crates/ui-egui/src/closing.rs`)
 - **An update** closes the app through the normal path, which asks about documents only, so it starts (and restarts the
-  app) only without open work. `holds_open_work` is the one list: unsaved documents; a pressed pointer; a focused text
-  field; New Document, command and Layer Style dialogs, the Layers panel's, analysis, workspace and spelling dialogs;
-  Camera Raw, Adaptive Wide Angle, the Filter Gallery and the full-window tools; a transform (the symmetry's too), crop,
-  perspective crop, pen path, type edit and polygonal or magnetic lasso in progress; Remove strokes that wait for Enter;
-  files waiting to be placed; questions and file dialogs; background jobs, until they say nothing new for 10 minutes. A
-  new item must end by itself or be on the screen. About and error boxes hold nothing.
+  app) only without open work. `open_work` is the one list, and each kind of work has the sentence the card refuses
+  with: unsaved documents; a pressed pointer; a focused text field; New Document, command and Layer Style dialogs, the
+  Layers panel's, analysis, workspace and spelling dialogs; Camera Raw, Adaptive Wide Angle, the Filter Gallery and the
+  full-window tools; a transform (the symmetry's too), crop, perspective crop, pen path, type edit and polygonal or
+  magnetic lasso in progress; Remove strokes that wait for Enter; files waiting to be placed; questions and file
+  dialogs; background jobs, until they say nothing new for 10 minutes. A new item must end by itself or be on the
+  screen. About and error boxes hold nothing.
 - `Updater::dismiss_offer` runs where the question about unsaved changes is put up (`discard_ui::ask`): the offer is
   drawn over everything.
 - **The end of the Windows session** asks nothing. `on_session_end` queues a recovery copy of each changed document, writes the
@@ -106,6 +114,10 @@ process shows the dialog for it (not in a launch with `--control` or `LOCALRASTE
   that time comes out of the 1.5 seconds but has no limit of its own. A refused copy is tried once more in the next phase.
   The copies are written with Autosave off too, as when the graphics device is lost (`gpu_status::save_for_recovery`):
   that preference stops the timer, and here the work would be lost with no question asked.
+- **The question about unsaved changes** covers the Remove strokes that wait for Enter too, though the document looks saved:
+  Yes applies them and saves, No drops them. Their document is asked about first, since showing another one drops them.
+- **Autosave** asks for the frame it needs while a document has changes with no copy on the disk (`autosave` in
+  `prefs/prefs_ui/save.rs`), and for none otherwise: an idle app stays asleep.
 - **Recovery copies** of a document wait one at a time: a newer one takes the place of the one waiting, so a disk that does not
   answer holds two snapshots at most. One that can't be deleted after its document was saved or closed is tried again every 30
   seconds, in each phase of the end of the session and when the app ends.
@@ -114,6 +126,20 @@ process shows the dialog for it (not in a launch with `--control` or `LOCALRASTE
   give time to finish (the document's previous copy stays). With an update, the undo history, an action still being
   recorded, and the link to an SVG open in an external editor. The other way round, a saved document comes back as unsaved
   work when its copy was still being written as the session ended, or could not be deleted by then.
+
+## Who gets a key (`crates/ui-egui/src/input/`)
+- **A question** (a dialog, the unsaved changes, the options of a save) takes Enter, Space or a letter only from the frame
+  after the one that first showed it, and only as the key goes down: the Enter that chose the command, or a held one, answers
+  nothing. `answer_keys` is the one rule. A new question calls `asking` right before it is drawn and reads Enter through
+  `pressed` or `take`, never `key_pressed` or `consume_key`, which count the repeats. `begin_pass` also drops the Enter that a
+  system file dialog left down.
+- **A menu opened with the mouse** has no focus: `menu_open` in `shortcuts.rs` keeps plain keys from the document behind any
+  popup, and a menu the canvas draws by itself needs its line there. Commands with Ctrl run.
+- **The card of an update** keeps the keys of the main window from the app (`craft-update`). What reaches the app another way
+  asks `updates_ui::card_over`: the keys of a floating panel's window, a held temporary tool, the rename of a layer, which
+  goes on once the card is gone.
+- **Undo in a text field** belongs to what the field shows. One that keeps the focus while its text is swapped (the Notes
+  panel) calls `clear_undoer` when that happens.
 
 ## Tests and the system
 No test touches the system of whoever runs it. The clipboard, the printers, the file dialogs, the updater's folders and
