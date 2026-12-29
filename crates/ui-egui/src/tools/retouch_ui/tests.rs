@@ -712,6 +712,121 @@ fn queued_remove_starts_a_new_queue_after_target_switch() {
     assert!(remove_pending_live(&mut app));
 }
 
+/// The app with the Remove tool collecting strokes, one of them waiting around (15, 10).
+fn app_with_a_waiting_stroke() -> LocalRasterApp {
+    let mut app = app();
+    app.ui.tool = Tool::Remove;
+    app.ui.tool_options.remove_after_each_stroke = false;
+    remove_pending_add(&mut app, &[[12.0, 10.0, 1.0], [18.0, 10.0, 1.0]]);
+    app
+}
+
+/// The first point of each stroke that waits, each of them tinted.
+fn waiting(app: &mut LocalRasterApp) -> Vec<f64> {
+    if !remove_pending_live(app) {
+        return Vec::new();
+    }
+    let at: Vec<f64> = app.remove_pending.iter().map(|s| s["points"][0][0].as_f64().unwrap()).collect();
+    let trail = app.remove_trail.as_ref().expect("the waiting strokes are tinted");
+    assert!(at.iter().all(|x| trail.coverage(*x as usize, 10) > 0), "a waiting stroke has no tint");
+    at
+}
+
+/// Work on the document in front that ends only when it is cancelled.
+fn work(app: &mut LocalRasterApp) -> localraster_engine::jobs::JobId {
+    app.background_jobs = true;
+    let started = app.session.start_job(
+        "test.slow",
+        json!({}),
+        "Slow Filter",
+        true,
+        |ctx| loop {
+            ctx.check()?;
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        },
+        |_, ()| Ok(json!({})),
+    );
+    let Ok(localraster_engine::jobs::Started::Job(id)) = started else { panic!("ran inline") };
+    id
+}
+
+#[test]
+fn enter_during_a_filter_keeps_the_strokes() {
+    let mut app = app_with_a_waiting_stroke();
+    let filter = work(&mut app);
+    assert!(remove_pending_commit(&mut app));
+    assert!(app.ui.status_error && app.ui.status.contains("still running"), "{}", app.ui.status);
+    assert_eq!(waiting(&mut app), [12.0], "the refused Enter took the strokes");
+    app.session.cancel_job(filter);
+    crate::jobs_ui::tick(&mut app, &egui::Context::default());
+    app.background_jobs = false;
+    assert!(remove_pending_commit(&mut app));
+    assert!(!app.ui.status_error && waiting(&mut app).is_empty(), "{}", app.ui.status);
+}
+
+/// Esc in the progress, with another stroke drawn meanwhile and with another document or tool in front.
+#[test]
+fn a_cancelled_removal_gives_back_its_strokes() {
+    let ctx = egui::Context::default();
+    let cancel = |app: &mut LocalRasterApp, job| {
+        assert!(crate::jobs_ui::cancel(app, job));
+        crate::jobs_ui::tick(app, &ctx);
+    };
+    let start = |app: &mut LocalRasterApp| {
+        app.background_jobs = true;
+        assert!(remove_pending_commit(app) && waiting(app).is_empty());
+        let job = app.session.active_job().expect("the removal runs in the background").id;
+        app.background_jobs = false;
+        job
+    };
+    let mut app = app_with_a_waiting_stroke();
+    let job = start(&mut app);
+    cancel(&mut app, job);
+    assert_eq!(waiting(&mut app), [12.0]);
+
+    let job = start(&mut app);
+    remove_pending_add(&mut app, &[[60.0, 10.0, 1.0], [66.0, 10.0, 1.0]]);
+    cancel(&mut app, job);
+    assert_eq!(waiting(&mut app), [12.0, 60.0], "in the order they were drawn");
+
+    // Another document came to the front, with strokes of its own.
+    let job = start(&mut app);
+    app.run("file.new", json!({"width": 100, "height": 60})).unwrap();
+    remove_pending_add(&mut app, &[[30.0, 10.0, 1.0], [36.0, 10.0, 1.0]]);
+    cancel(&mut app, job);
+    assert_eq!(waiting(&mut app), [30.0], "the strokes of the document in front");
+    app.session.set_active(0);
+    assert_eq!(waiting(&mut app), [12.0, 60.0]);
+    app.session.set_active(1);
+    assert_eq!(waiting(&mut app), [30.0]);
+
+    // Another tool: they come back with this one.
+    app.session.set_active(0);
+    assert!(remove_pending_live(&mut app));
+    let job = start(&mut app);
+    app.ui.tool = Tool::Brush;
+    cancel(&mut app, job);
+    assert!(!remove_pending_live(&mut app));
+    app.ui.tool = Tool::Remove;
+    assert_eq!(waiting(&mut app), [12.0, 60.0]);
+}
+
+/// Strokes wait with their document while another one is in front, and go with it.
+#[test]
+fn waiting_strokes_stay_with_their_document() {
+    let mut app = app_with_a_waiting_stroke();
+    app.run("file.new", json!({"width": 100, "height": 60})).unwrap();
+    assert!(waiting(&mut app).is_empty());
+    assert!(!remove_pending_commit(&mut app) && !remove_pending_cancel(&mut app), "Enter and Esc belong to the document in front");
+    app.session.set_active(0);
+    assert_eq!(waiting(&mut app), [12.0]);
+    app.session.set_active(1);
+    assert!(waiting(&mut app).is_empty());
+    app.session.close(0);
+    app.session.set_active(0);
+    assert!(waiting(&mut app).is_empty());
+}
+
 #[test]
 fn remove_strokes_waiting_are_dropped_when_the_tool_changes() {
     let mut app = app();

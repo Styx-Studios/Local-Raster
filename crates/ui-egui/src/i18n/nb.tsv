@@ -4768,3 +4768,4 @@ cameraRaw	White Balance: As Shot	Hvitbalanse: som fotografert
 	Finish or cancel what you are drawing or typing first; the update restarts the app.	Fullfør eller avbryt det du tegner eller skriver først; oppdateringen starter appen på nytt.
 	Save or close your documents first; the update restarts the app.	Lagre eller lukk dokumentene dine først; oppdateringen starter appen på nytt.
 	Wait for the work in progress to finish first; the update restarts the app.	Vent til arbeidet som pågår, er ferdig først; oppdateringen starter appen på nytt.
+	The strokes to remove were not applied: {error}	Strøkene som skal fjernes, ble ikke brukt: {error}

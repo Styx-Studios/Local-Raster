@@ -61,6 +61,7 @@ impl LocalRasterApp {
             remove_pending: Vec::new(),
             remove_pending_target: None,
             remove_trail: None,
+            remove_away: Default::default(),
             menu_cache: None,
             palette_box: craft_palette::Palette::default(),
             move_preview: None,

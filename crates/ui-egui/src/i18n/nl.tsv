@@ -4271,3 +4271,4 @@ smartSvg	AI/PDF/EPS contents will be edited as SVG. Saving replaces the embedded
 	Finish or cancel what you are drawing or typing first; the update restarts the app.	Voltooi of annuleer eerst wat je aan het tekenen of typen bent; de update start de app opnieuw.
 	Save or close your documents first; the update restarts the app.	Bewaar of sluit eerst je documenten; de update start de app opnieuw.
 	Wait for the work in progress to finish first; the update restarts the app.	Wacht eerst tot het lopende werk klaar is; de update start de app opnieuw.
+	The strokes to remove were not applied: {error}	De streken om te verwijderen zijn niet toegepast: {error}

@@ -283,6 +283,16 @@ fn the_card_says_what_holds_the_update() {
     assert_eq!(says(|app| app.ui.dialogs.push(dialog(DialogKind::Command))), dialog_open);
     assert_eq!(says(|app| app.ui.pen = Some(Default::default())), drawing);
     assert_eq!(says(change), unsaved);
+    let another_tab = |app: &mut LocalRasterApp| {
+        app.ui.tool = Tool::Remove;
+        app.ui.tool_options.remove_after_each_stroke = false;
+        crate::retouch_ui::remove_pending_add(app, &[[2.0, 2.0, 1.0], [9.0, 9.0, 1.0]]);
+        app.run("file.new", json!({"width": 8, "height": 8})).unwrap();
+        let st = app.session.active_mut().unwrap();
+        st.saved_revision = st.revision;
+        assert!(!crate::retouch_ui::remove_pending_live(app) && !app.has_unsaved_work());
+    };
+    assert_eq!(says(another_tab), unsaved, "strokes that wait on a tab that isn't in front");
     let both = |app: &mut LocalRasterApp| {
         change(app);
         app.ui.pen = Some(Default::default());

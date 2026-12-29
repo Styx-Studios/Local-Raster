@@ -806,25 +806,307 @@ fn the_file_is_written_once_the_strokes_are_in_the_document() {
     assert!(app.discard.is_some() && !app.allow_close && written.borrow().is_empty());
 }
 
-/// Showing another document drops the strokes of this one, so it is asked about first.
+/// Work that ends once `gate` opens, on the document in front, which it then changes with `end`.
+fn work_running(
+    app: &mut LocalRasterApp,
+    end: fn(&mut localraster_engine::Session) -> localraster_engine::Result<Value>,
+) -> (localraster_engine::jobs::JobId, std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    let gate = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let opened = gate.clone();
+    let started = app.session.start_job(
+        "test.slow",
+        json!({}),
+        "Slow Filter",
+        true,
+        move |ctx| {
+            while !opened.load(std::sync::atomic::Ordering::Relaxed) {
+                ctx.check()?;
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            Ok(())
+        },
+        move |s, ()| end(s),
+    );
+    let Ok(localraster_engine::jobs::Started::Job(id)) = started else { panic!("ran inline") };
+    (id, gate)
+}
+
+fn filter_running(app: &mut LocalRasterApp) -> (localraster_engine::jobs::JobId, std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    work_running(app, |s| {
+        s.edit("Slow Filter", |_, _| Ok(()))?;
+        Ok(json!({}))
+    })
+}
+
+/// Frames until `done`.
+fn frames_until(app: &mut LocalRasterApp, ctx: &egui::Context, done: impl Fn(&LocalRasterApp) -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while !done(app) {
+        assert!(std::time::Instant::now() < deadline, "it never came: {}", app.ui.status);
+        crate::jobs_ui::tick(app, ctx);
+        show_once(app, ctx);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+fn removals(app: &LocalRasterApp) -> usize {
+    app.session.journal.iter().filter(|(id, _)| id == "paint.remove").count()
+}
+
+/// Whether the strokes wait on the canvas as they were drawn, with their tint.
+fn strokes_wait(app: &mut LocalRasterApp) -> bool {
+    crate::retouch_ui::remove_pending_live(app) && app.remove_pending.len() == 1 && app.remove_trail.as_ref().is_some_and(|t| t.coverage(35, 30) > 0)
+}
+
+/// A filter still runs on the document when Yes is answered: the end of the filter isn't the end of the removal.
 #[test]
-fn the_document_with_the_stroke_is_asked_about_before_the_others() {
+fn the_strokes_wait_for_the_work_already_running_on_the_document() {
+    for in_the_background in [false, true] {
+        let ctx = egui::Context::default();
+        let (mut app, written) = app_with_a_waiting_stroke();
+        let saved = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        if in_the_background {
+            let log = saved.clone();
+            app.services.save_file = Some(std::sync::Arc::new(move |_, path, _, ctl| {
+                ctl.commit()?;
+                log.lock().unwrap().push(path.to_string());
+                Ok(Vec::new())
+            }));
+        }
+        app.background_jobs = true;
+        let (_, gate) = filter_running(&mut app);
+        assert!(press_the_x(&mut app));
+        answer_control(&mut app, &ctx, "save").unwrap();
+        for _ in 0..3 {
+            crate::jobs_ui::tick(&mut app, &ctx);
+            show_once(&mut app, &ctx);
+        }
+        assert!(strokes_wait(&mut app), "the strokes went with the filter still running");
+        // The X again: the answer stands, and so does the window.
+        assert!(press_the_x(&mut app) && app.discard.is_some());
+        gate.store(true, std::sync::atomic::Ordering::Relaxed);
+        frames_until(&mut app, &ctx, |app| app.allow_close);
+        assert_eq!(removals(&app), 1, "closed without the strokes (saved in the background: {in_the_background})");
+        let files = if in_the_background { saved.lock().unwrap().clone() } else { written.borrow().clone() };
+        assert_eq!(files, ["/pics/kept.psd"], "saved in the background: {in_the_background}");
+        assert!(!app.session.documents().iter().any(|d| d.path.is_some()), "the document was closed with its file up to date");
+    }
+}
+
+/// The work the answer waits for leaves another layer selected: the strokes are of the old one.
+#[test]
+fn work_that_selects_another_layer_takes_no_strokes_with_it() {
+    let ctx = egui::Context::default();
+    let (mut app, written) = app_with_a_waiting_stroke();
+    app.background_jobs = true;
+    let doc = app.session.active().unwrap().doc.id;
+    let (_, gate) = work_running(&mut app, |s| s.execute("layer.new.layer", json!({})));
+    assert!(press_the_x(&mut app));
+    answer_control(&mut app, &ctx, "save").unwrap();
+    gate.store(true, std::sync::atomic::Ordering::Relaxed);
+    while app.session.has_jobs() {
+        // The canvas looks at the strokes before the question does.
+        crate::jobs_ui::tick(&mut app, &ctx);
+        crate::retouch_ui::remove_pending_live(&mut app);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    show_once(&mut app, &ctx);
+    assert!(app.discard.is_some() && !app.allow_close && written.borrow().is_empty(), "closed without the strokes");
+    assert!(crate::retouch_ui::remove_waits(&app, doc), "the strokes went");
+    let error = inspect(&app).unwrap()["fields"]["error"].clone();
+    assert!(error.as_str().is_some_and(|e| e.contains("another layer")), "{error}");
+}
+
+/// The filter the answer waits for is cancelled, or the answer is: nothing is applied, saved or closed.
+#[test]
+fn an_answer_that_waits_for_other_work_can_be_taken_back() {
+    let ctx = egui::Context::default();
+    let (mut app, written) = app_with_a_waiting_stroke();
+    app.background_jobs = true;
+    let (filter, _gate) = filter_running(&mut app);
+    assert!(press_the_x(&mut app));
+    answer_control(&mut app, &ctx, "save").unwrap();
+    assert!(crate::jobs_ui::cancel(&mut app, filter));
+    crate::jobs_ui::tick(&mut app, &ctx);
+    show_once(&mut app, &ctx);
+    assert!(strokes_wait(&mut app) && app.discard.is_some() && !app.allow_close, "the question comes back");
+    assert_eq!((removals(&app), written.borrow().len()), (0, 0));
+
+    let (filter, gate) = filter_running(&mut app);
+    answer_control(&mut app, &ctx, "save").unwrap();
+    answer_control(&mut app, &ctx, "cancel").unwrap();
+    assert!(strokes_wait(&mut app) && app.discard.is_none() && app.session.job(filter).is_some(), "Cancel leaves the filter running");
+    gate.store(true, std::sync::atomic::Ordering::Relaxed);
+    frames_until(&mut app, &ctx, |app| !app.session.has_jobs());
+    assert!(strokes_wait(&mut app) && !app.allow_close && removals(&app) == 0 && written.borrow().is_empty());
+}
+
+/// A removal the engine refuses leaves the strokes where they were, however often Yes is answered.
+#[test]
+fn a_refused_removal_keeps_the_strokes_and_the_question_says_why() {
+    use egui_kittest::kittest::Queryable;
+    for background_jobs in [false, true] {
+        let ctx = egui::Context::default();
+        let (mut app, written) = app_with_a_waiting_stroke();
+        app.background_jobs = background_jobs;
+        app.run("layer.lockLayers", json!({"pixels": true})).unwrap();
+        let st = app.session.active_mut().unwrap();
+        st.saved_revision = st.revision;
+        assert!(press_the_x(&mut app));
+        for answer in ["the first Yes", "the second Yes"] {
+            answer_control(&mut app, &ctx, "save").unwrap();
+            // In the background the lock is found at the end of the work.
+            frames_until(&mut app, &ctx, |app| app.discard.as_ref().is_none_or(|p| p.held.is_none()));
+            assert!(app.discard.is_some() && !app.allow_close && written.borrow().is_empty(), "{answer} closed without the strokes");
+            assert!(strokes_wait(&mut app), "{answer} lost the strokes: {}", app.ui.status);
+        }
+        let (mut h, why) = (question_on_screen(app), "were not applied");
+        assert!(h.query_by_label_contains(why).is_some(), "the question says nothing");
+        // Cancel, unlock, and the same answer goes through.
+        answer_control(h.state_mut(), &ctx, "cancel").unwrap();
+        let app = h.state_mut();
+        assert!(strokes_wait(app));
+        app.run("layer.lockLayers", json!({"pixels": false})).unwrap();
+        assert!(press_the_x(app));
+        h.run_steps(3);
+        assert!(h.query_by_label_contains(why).is_none(), "a new question starts clean");
+        answer_control(h.state_mut(), &ctx, "save").unwrap();
+        frames_until(h.state_mut(), &ctx, |app| app.allow_close);
+        assert_eq!((removals(h.state()), written.borrow().len()), (1, 1));
+    }
+}
+
+#[test]
+fn the_question_about_the_next_document_does_not_say_what_went_wrong_with_this_one() {
+    let ctx = egui::Context::default();
+    let (mut app, _) = app_with_a_waiting_stroke();
+    app.run("layer.lockLayers", json!({"pixels": true})).unwrap();
+    app.run("file.new", json!({"width": 8, "height": 8})).unwrap();
+    make_dirty(&mut app, 2);
+    assert!(press_the_x(&mut app));
+    answer_control(&mut app, &ctx, "save").unwrap();
+    let error = |app: &LocalRasterApp| inspect(app).unwrap()["fields"].get("error").cloned();
+    assert!(error(&app).is_some());
+    answer_control(&mut app, &ctx, "dontSave").unwrap();
+    assert_eq!(app.discard.as_ref().map(|p| p.docs.len()), Some(1));
+    assert_eq!(error(&app), None);
+    assert!(app.remove_pending.is_empty(), "No drops the strokes");
+}
+
+fn question_on_screen(mut app: LocalRasterApp) -> egui_kittest::Harness<'static, LocalRasterApp> {
+    // The harness draws once before the fonts are there.
+    let question = app.discard.take();
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(900.0, 600.0)).build_ui_state(
+        |ui, app: &mut LocalRasterApp| {
+            crate::jobs_ui::tick(app, ui.ctx());
+            show(app, ui.ctx());
+        },
+        app,
+    );
+    LocalRasterApp::setup_context(&h.ctx, Default::default());
+    h.state_mut().discard = question;
+    h.run_steps(4);
+    h
+}
+
+/// Esc in the progress of the removal: the question comes back with the strokes, and Yes applies them again.
+#[test]
+fn a_cancelled_removal_gives_the_strokes_back() {
+    use egui_kittest::kittest::Queryable;
+    let ctx = egui::Context::default();
+    let (mut app, written) = app_with_a_waiting_stroke();
+    app.background_jobs = true;
+    let doc = app.session.active().unwrap().doc.id;
+    assert!(press_the_x(&mut app));
+    answer_control(&mut app, &ctx, "save").unwrap();
+    let job = app.session.job_on(doc).expect("the removal runs in the background").id;
+    assert!(crate::jobs_ui::cancel(&mut app, job));
+    crate::jobs_ui::tick(&mut app, &ctx);
+    show_once(&mut app, &ctx);
+    assert!(app.discard.is_some() && !app.allow_close && written.borrow().is_empty());
+    assert!(strokes_wait(&mut app), "the cancelled removal took the strokes");
+    let mut h = question_on_screen(app);
+    assert!(h.query_by_label_contains("were not applied").is_some(), "the question says nothing");
+    answer_control(h.state_mut(), &ctx, "save").unwrap();
+    frames_until(h.state_mut(), &ctx, |app| app.allow_close);
+    assert_eq!((removals(h.state()), written.borrow().len()), (1, 1));
+}
+
+/// Cancel while the removal of this answer runs: the document and the strokes are as before the question.
+#[test]
+fn cancel_takes_back_a_removal_still_running() {
+    let ctx = egui::Context::default();
+    let (mut app, written) = app_with_a_waiting_stroke();
+    app.background_jobs = true;
+    let revision = app.session.active().unwrap().revision;
+    assert!(press_the_x(&mut app));
+    answer_control(&mut app, &ctx, "save").unwrap();
+    answer_control(&mut app, &ctx, "cancel").unwrap();
+    frames_until(&mut app, &ctx, |app| !app.session.has_jobs());
+    crate::jobs_ui::tick(&mut app, &ctx);
+    assert!(app.discard.is_none() && !app.allow_close && written.borrow().is_empty());
+    assert_eq!(app.session.active().unwrap().revision, revision, "Cancel left the removal in the document");
+    assert!(strokes_wait(&mut app), "Cancel took the strokes");
+}
+
+/// Enter put the removal to work and it isn't in the document yet: closing asks, and waits for it.
+#[test]
+fn closing_during_a_removal_asks_and_a_failure_keeps_the_strokes() {
+    let ctx = egui::Context::default();
+    let (mut app, written) = app_with_a_waiting_stroke();
+    app.background_jobs = true;
+    let doc = app.session.active().unwrap().doc.id;
+    assert!(crate::retouch_ui::remove_pending_commit(&mut app));
+    let job = app.session.job_on(doc).unwrap().id;
+    assert!(press_the_x(&mut app), "the window went with the removal running");
+    answer_control(&mut app, &ctx, "save").unwrap();
+    assert!(crate::jobs_ui::cancel(&mut app, job));
+    crate::jobs_ui::tick(&mut app, &ctx);
+    show_once(&mut app, &ctx);
+    assert!(app.discard.is_some() && !app.allow_close && written.borrow().is_empty());
+    assert!(strokes_wait(&mut app));
+}
+
+/// Close Others asks about the others on their own tabs: the strokes of the document that stays are still there after it.
+#[test]
+fn close_others_keeps_the_strokes_of_the_document_that_stays() {
+    let ctx = egui::Context::default();
+    for answer in ["dontSave", "cancel"] {
+        let (mut app, _) = app_with_a_waiting_stroke();
+        make_dirty(&mut app, 0);
+        app.session.set_active(1);
+        app.ui.tool = crate::state::Tool::Remove;
+        assert!(strokes_wait(&mut app));
+        crate::menus::invoke(&mut app, &ctx, "file.closeOthers", json!({})).unwrap();
+        assert_eq!(app.session.active_index(), Some(0), "the other one is shown as it is asked about");
+        assert!(!crate::retouch_ui::remove_pending_live(&mut app), "the strokes are not of this document");
+        answer_control(&mut app, &ctx, answer).unwrap();
+        let stays = app.session.documents().iter().position(|d| d.path.is_some()).unwrap();
+        app.session.set_active(stays);
+        assert!(strokes_wait(&mut app), "{answer}: the strokes went");
+    }
+}
+
+/// The question about another document shows that one: the strokes wait for their turn.
+#[test]
+fn the_strokes_outlast_the_questions_about_the_other_documents() {
     let ctx = egui::Context::default();
     let (mut app, written) = app_with_a_waiting_stroke();
     make_dirty(&mut app, 0);
     app.session.set_active(1);
     let waiting = doc_id(&app, 1);
-    // The tool and the document are the ones of the stroke again.
     app.ui.tool = crate::state::Tool::Remove;
-    assert!(crate::retouch_ui::remove_pending_live(&mut app));
+    assert!(strokes_wait(&mut app));
     assert!(press_the_x(&mut app));
+    assert_eq!(app.discard.as_ref().map(|p| p.docs.clone()), Some(vec![doc_id(&app, 0), waiting]), "in the order of the tabs");
+    show_once(&mut app, &ctx);
+    assert!(!crate::retouch_ui::remove_pending_live(&mut app));
+    answer_control(&mut app, &ctx, "dontSave").unwrap();
     assert_eq!(app.discard.as_ref().and_then(|p| p.docs.first()), Some(&waiting));
     show_once(&mut app, &ctx);
-    assert_eq!(app.remove_pending.len(), 1);
+    assert!(strokes_wait(&mut app));
     answer_control(&mut app, &ctx, "save").unwrap();
-    show_once(&mut app, &ctx);
-    assert_eq!(*written.borrow(), ["/pics/kept.psd"]);
-    assert_eq!(app.discard.as_ref().map(|p| p.docs.len()), Some(1), "the other one is still to be answered");
+    assert_eq!((removals(&app), written.borrow().clone(), app.allow_close), (1, vec!["/pics/kept.psd".to_string()], true));
 }
 
 fn show_once(app: &mut LocalRasterApp, ctx: &egui::Context) {

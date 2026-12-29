@@ -476,6 +476,9 @@ fn on_event(app: &mut LocalRasterApp, ctx: &egui::Context, e: JobEvent) {
             true
         }
     });
+    // The Remove strokes, before the question about closing that waits for them.
+    crate::retouch_ui::remove_ended(app, e.id, matches!(e.outcome, JobOutcome::Done(_)));
+    crate::discard_ui::work_ended(app, &e);
     // A Free Transform commit's session ends with its job (then reported like any job).
     crate::transform_tool::on_job_event(app, &e);
     if crate::prefs_ui::on_recovery_event(app, &e) {

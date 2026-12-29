@@ -10,6 +10,7 @@ use crate::LocalRasterApp;
 use crate::canvas::ViewXform;
 use crate::state::Tool;
 use crate::theme::Tokens;
+use localraster_engine::jobs::JobId;
 
 /// The tool a stroke uses with ⌥ held: Dodge and Burn swap, as do Blur and Sharpen.
 pub(crate) fn alt_flipped(tool: Tool, alt: bool) -> Tool {
@@ -220,73 +221,218 @@ fn remove_target(app: &LocalRasterApp) -> Option<RemoveTarget> {
 /// Remove after each stroke off: a finished stroke waits with the others, tinted on the canvas,
 /// until ↩ or the options bar's ✓ applies them all as one removal (Esc or ⊘ drops them).
 pub fn remove_pending_add(app: &mut LocalRasterApp, points: &[[f64; 3]]) {
+    settle(app);
     let Some(target) = remove_target(app) else { return };
-    let Some(st) = app.session.active() else { return };
-    let size = [st.doc.size.width, st.doc.size.height];
     if app.remove_pending_target.as_ref() != Some(&target) {
-        app.remove_pending.clear();
-        app.remove_trail = None;
+        empty_the_queue(app);
         app.remove_pending_target = Some(target);
     }
     // The brush it was drawn with goes with it: the tint shows it, the removal uses it, however
     // the brush changes before ↩.
     let b = &app.session.tools.brush;
     let entry = json!({"points": points, "size": b.size, "hardness": b.hardness * 100.0, "spacing": b.spacing * 100.0});
-    let brush = || localraster_engine::retouch_cmds::stroke_brush(&app.session.tools.brush, &entry);
-    app.remove_trail.get_or_insert_with(|| crate::stroke_trail::Trail::new(size)).feed_stroke_reach(points, brush);
+    tint(app, &entry);
     app.remove_pending.push(entry);
     app.ui.status = crate::i18n::fmt(tl!("Strokes to remove: {n} (Enter applies, Esc cancels)"), &[("n", &app.remove_pending.len().to_string())]);
     app.ui.status_error = false;
 }
 
-/// Apply the waiting strokes as one removal (one job, one undo step). False when none wait.
+/// Strokes that wait for Enter and what they were drawn on, away from the queue on the canvas.
+pub(crate) struct Strokes {
+    target: RemoveTarget,
+    /// As in [`LocalRasterApp::remove_pending`].
+    entries: Vec<Value>,
+}
+
+/// The Remove strokes that are not in a document yet nor in the queue on the canvas.
+#[derive(Default)]
+pub(crate) struct StrokesAway {
+    /// Their document isn't the one in front, or their removal ended without them with another tool or layer chosen. They
+    /// are on the canvas again once it, the tool and the layer are back.
+    elsewhere: Vec<Strokes>,
+    /// Handed to a removal still running, which gives them back unless it ends well.
+    running: Vec<(JobId, Strokes)>,
+}
+
+/// What became of the strokes that waited.
+pub(crate) enum Applied {
+    /// None wait on the document in front.
+    Nothing,
+    Done,
+    Started(JobId),
+    /// They still wait, and why.
+    Refused(String),
+}
+
+/// Apply the waiting strokes as one removal (one job, one undo step). False when none wait on the canvas. A removal that is
+/// refused, fails or is cancelled gives them back.
 pub fn remove_pending_commit(app: &mut LocalRasterApp) -> bool {
     // Enter can arrive before the next canvas frame checks pending-stroke lifetime.
-    if !remove_pending_live(app) {
-        return false;
-    }
-    let strokes = std::mem::take(&mut app.remove_pending);
-    app.remove_trail = None;
-    app.remove_pending_target = None;
-    let mut p = remove_params(&app.ui.tool_options, crate::canvas::paint_target(app).as_str() == Some("pixels"));
-    p["strokes"] = json!(strokes);
-    p["target"] = crate::canvas::paint_target(app);
+    remove_pending_live(app) && !matches!(remove_pending_apply(app), Applied::Nothing)
+}
+
+/// [`remove_pending_commit`], and what came of it, for the strokes of the document in front whatever the tool now chosen.
+pub(crate) fn remove_pending_apply(app: &mut LocalRasterApp) -> Applied {
+    let Some(target) = remove_target(app) else { return Applied::Nothing };
+    let strokes = if remove_pending_live(app) {
+        Strokes { target, entries: empty_the_queue(app) }
+    } else {
+        let elsewhere = &mut app.remove_away.elsewhere;
+        match elsewhere.iter().position(|s| s.target == target) {
+            Some(i) => elsewhere.remove(i),
+            None if elsewhere.iter().any(|s| s.target.doc == target.doc) => {
+                return Applied::Refused("they were drawn on another layer or channel than the one selected now".into());
+            }
+            None => return Applied::Nothing,
+        }
+    };
+    let mut p = remove_params(&app.ui.tool_options, strokes.target.paint.as_str() == Some("pixels"));
+    p["strokes"] = json!(strokes.entries);
+    p["target"] = strokes.target.paint.clone();
     app.ui.status.clear();
-    if let Err(e) = app.run("paint.remove", p) {
-        app.ui.status = e;
-        app.ui.status_error = true;
+    match app.run("paint.remove", p) {
+        // `{"job", "pending"}` from `jobs_ui::run`.
+        Ok(v) => match v.get("pending").and(v.get("job")).and_then(Value::as_u64) {
+            Some(id) => {
+                app.remove_away.running.push((JobId(id), strokes));
+                Applied::Started(JobId(id))
+            }
+            None => Applied::Done,
+        },
+        Err(e) => {
+            give_back(app, strokes);
+            app.ui.status.clone_from(&e);
+            app.ui.status_error = true;
+            Applied::Refused(e)
+        }
     }
-    true
 }
 
-/// The document whose Remove strokes wait for Enter: they are not in it yet, and it may look saved.
-pub(crate) fn remove_pending_doc(app: &LocalRasterApp) -> Option<localraster_doc::DocId> {
-    app.remove_pending_target.as_ref().filter(|_| !app.remove_pending.is_empty()).map(|target| target.doc)
+/// Job `id` ended: a removal that didn't end well gives its strokes back.
+pub(crate) fn remove_ended(app: &mut LocalRasterApp, id: JobId, well: bool) {
+    let running = &mut app.remove_away.running;
+    let Some(i) = running.iter().position(|(job, _)| *job == id) else { return };
+    let (_, strokes) = running.remove(i);
+    if !well {
+        give_back(app, strokes);
+    }
 }
 
-/// Drop the waiting strokes. False when none wait.
-pub fn remove_pending_cancel(app: &mut LocalRasterApp) -> bool {
-    if app.remove_pending.is_empty() {
-        return false;
+/// Puts `strokes` back where they waited, before the ones drawn on the same target meanwhile.
+fn give_back(app: &mut LocalRasterApp, mut strokes: Strokes) {
+    if app.remove_pending_target.as_ref() == Some(&strokes.target) {
+        strokes.entries.append(&mut app.remove_pending);
+        app.remove_pending_target = None;
+    } else if let Some(i) = app.remove_away.elsewhere.iter().position(|s| s.target == strokes.target) {
+        strokes.entries.append(&mut app.remove_away.elsewhere.remove(i).entries);
     }
-    app.remove_pending.clear();
+    app.remove_away.elsewhere.push(strokes);
+    settle(app);
+}
+
+/// Puts the queue on the canvas away when another document came to the front, and brings back the strokes that wait on what
+/// is in front now.
+fn settle(app: &mut LocalRasterApp) {
+    let Some(target) = remove_target(app) else {
+        // The last document closed.
+        empty_the_queue(app);
+        app.remove_away.elsewhere.clear();
+        return;
+    };
+    if app.remove_pending_target.as_ref().is_some_and(|front| front.doc != target.doc) {
+        put_away(app);
+    }
+    let documents = app.session.documents();
+    app.remove_away.elsewhere.retain(|s| !s.entries.is_empty() && documents.iter().any(|d| d.doc.id == s.target.doc));
+    if app.ui.tool == Tool::Remove
+        && app.remove_pending.is_empty()
+        && let Some(i) = app.remove_away.elsewhere.iter().position(|s| s.target == target)
+    {
+        let Strokes { target, entries } = app.remove_away.elsewhere.remove(i);
+        app.remove_trail = None;
+        for entry in &entries {
+            tint(app, entry);
+        }
+        app.remove_pending = entries;
+        app.remove_pending_target = Some(target);
+    }
+}
+
+/// Puts the queue on the canvas away, to wait for its target.
+fn put_away(app: &mut LocalRasterApp) {
+    if let Some(target) = app.remove_pending_target.take() {
+        let entries = empty_the_queue(app);
+        app.remove_away.elsewhere.push(Strokes { target, entries });
+    }
+}
+
+/// Takes the strokes off the canvas.
+fn empty_the_queue(app: &mut LocalRasterApp) -> Vec<Value> {
     app.remove_trail = None;
     app.remove_pending_target = None;
+    std::mem::take(&mut app.remove_pending)
+}
+
+/// Adds a waiting stroke of the document in front to the tint, with the brush it was drawn with.
+fn tint(app: &mut LocalRasterApp, entry: &Value) {
+    let Some(st) = app.session.active() else { return };
+    let size = [st.doc.size.width, st.doc.size.height];
+    let points: Vec<[f64; 3]> = entry.get("points").and_then(|p| serde_json::from_value(p.clone()).ok()).unwrap_or_default();
+    let brush = || localraster_engine::retouch_cmds::stroke_brush(&app.session.tools.brush, entry);
+    app.remove_trail.get_or_insert_with(|| crate::stroke_trail::Trail::new(size)).feed_stroke_reach(&points, brush);
+}
+
+/// Whether Remove strokes of `doc` are not in it yet, though it may look saved: they wait for Enter, or for their removal.
+pub(crate) fn remove_waits(app: &LocalRasterApp, doc: localraster_doc::DocId) -> bool {
+    remove_waits_for_enter(app, doc) || app.remove_away.running.iter().any(|(_, s)| s.target.doc == doc)
+}
+
+/// [`remove_waits`], without the ones whose removal is running.
+pub(crate) fn remove_waits_for_enter(app: &LocalRasterApp, doc: localraster_doc::DocId) -> bool {
+    let front = app.remove_pending_target.as_ref().filter(|_| !app.remove_pending.is_empty());
+    front.into_iter().chain(app.remove_away.elsewhere.iter().map(|s| &s.target)).any(|target| target.doc == doc)
+}
+
+/// Drop every stroke that waits on `doc`, which is about to go; a removal still running is cancelled.
+pub(crate) fn remove_drop(app: &mut LocalRasterApp, doc: localraster_doc::DocId) {
+    if app.remove_pending_target.as_ref().is_some_and(|target| target.doc == doc) {
+        empty_the_queue(app);
+    }
+    app.remove_away.elsewhere.retain(|s| s.target.doc != doc);
+    let running = std::mem::take(&mut app.remove_away.running);
+    let (of_doc, others): (Vec<_>, Vec<_>) = running.into_iter().partition(|(_, s)| s.target.doc == doc);
+    app.remove_away.running = others;
+    for (job, _) in of_doc {
+        crate::jobs_ui::cancel(app, job);
+    }
+}
+
+/// Drop the strokes that wait on the canvas. False when none do.
+pub fn remove_pending_cancel(app: &mut LocalRasterApp) -> bool {
+    if empty_the_queue(app).is_empty() {
+        return false;
+    }
     app.ui.status.clear();
     app.ui.status_error = false;
     true
 }
 
-/// Whether Remove strokes are still waiting: they are dropped when the tool or the document
-/// changed under them (checked every frame).
+/// Whether Remove strokes wait on the canvas: they are dropped when the tool or the layer changed under them, and go away
+/// and come back with their document (checked every frame).
 pub fn remove_pending_live(app: &mut LocalRasterApp) -> bool {
+    settle(app);
     if app.remove_pending.is_empty() {
         return false;
     }
     if app.ui.tool == Tool::Remove && remove_target(app).as_ref() == app.remove_pending_target.as_ref() {
         return true;
     }
-    remove_pending_cancel(app);
+    if app.discard.is_some() {
+        // The work the question waits for chose another layer: the strokes are not lost for it (`discard_ui`).
+        put_away(app);
+    } else {
+        remove_pending_cancel(app);
+    }
     false
 }
 

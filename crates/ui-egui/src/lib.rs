@@ -380,6 +380,8 @@ pub struct LocalRasterApp {
     pub(crate) remove_pending: Vec<serde_json::Value>,
     pub(crate) remove_pending_target: Option<retouch_ui::RemoveTarget>,
     pub(crate) remove_trail: Option<stroke_trail::Trail>,
+    /// The ones that are not on the canvas: another document is in front, or their removal is running.
+    pub(crate) remove_away: retouch_ui::StrokesAway,
     /// The open menus' items, reused between frames (`menus::ItemCache`).
     pub(crate) menu_cache: Option<menus::ItemCache>,
     /// The suite's command palette (`craft-palette`); `ui.palette_open` is its open flag for the rest of the app.

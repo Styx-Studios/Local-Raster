@@ -797,7 +797,7 @@ fn handle_registry_and_tool_keys(app: &mut LocalRasterApp, ctx: &egui::Context, 
     // Keyboard Shortcuts override.
     let pressed = |k: Key| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, k));
     // Remove tool with strokes waiting (Remove after each stroke off): ↩ applies them, Esc drops them.
-    if !app.remove_pending.is_empty() {
+    if crate::retouch_ui::remove_pending_live(app) {
         if pressed(Key::Enter) {
             crate::retouch_ui::remove_pending_commit(app);
             return true;

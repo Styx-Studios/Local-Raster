@@ -3548,3 +3548,4 @@ curves	Smooth	تنعيم
 	Finish or cancel what you are drawing or typing first; the update restarts the app.	أنهِ ما ترسمه أو تكتبه أو ألغِه أولاً؛ فالتحديث يعيد تشغيل التطبيق.
 	Save or close your documents first; the update restarts the app.	احفظ مستنداتك أو أغلقها أولاً؛ فالتحديث يعيد تشغيل التطبيق.
 	Wait for the work in progress to finish first; the update restarts the app.	انتظر حتى ينتهي العمل الجاري أولاً؛ فالتحديث يعيد تشغيل التطبيق.
+	The strokes to remove were not applied: {error}	لم تُطبَّق الضربات المراد إزالتها: {error}

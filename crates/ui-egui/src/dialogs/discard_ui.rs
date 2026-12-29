@@ -7,10 +7,12 @@
 
 use egui::Key;
 use localraster_doc::DocId;
+use localraster_engine::jobs::{JobEvent, JobId, JobOutcome};
 use serde_json::{Value, json};
 
 use crate::LocalRasterApp;
 use crate::answer_keys;
+use crate::retouch_ui::Applied;
 use crate::widgets::{ButtonRole, DialogButton};
 
 const EXIT: &str = "file.exit";
@@ -24,15 +26,26 @@ pub struct Prompt {
     docs: Vec<DocId>,
     /// The document whose question has already put keyboard focus on its default answer.
     focused: Option<DocId>,
-    /// Yes was answered for a document whose Remove strokes waited: they are being applied, and it had this revision.
-    applying: Option<(DocId, u64)>,
+    /// Yes was answered for a document whose Remove strokes wait, and work on it has to end first.
+    held: Option<Held>,
+    /// Why the last Yes did not apply the strokes, for the question that came back.
+    why: Option<String>,
 }
 
-/// Whether `doc` has something its file doesn't: changes, or strokes of the Remove tool that wait for Enter or that the
-/// answer to this question is applying.
+/// The work an answer waits for.
+struct Held {
+    doc: DocId,
+    job: JobId,
+    /// The removal this answer started, which Cancel takes back; else what was running before it.
+    ours: bool,
+    /// How it ended: what to say if it didn't end well.
+    ended: Option<Result<(), String>>,
+}
+
+/// Whether `doc` has something its file doesn't: changes, or strokes of the Remove tool that wait for Enter or for their
+/// removal to end.
 fn unsaved(app: &LocalRasterApp, doc: &localraster_engine::DocState) -> bool {
-    let applying = app.discard.as_ref().and_then(|p| p.applying).map(|(id, _)| id);
-    doc.is_dirty() || [crate::retouch_ui::remove_pending_doc(app), applying].contains(&Some(doc.doc.id))
+    doc.is_dirty() || crate::retouch_ui::remove_waits(app, doc.doc.id)
 }
 
 fn index_of(app: &LocalRasterApp, id: DocId) -> Option<usize> {
@@ -71,9 +84,7 @@ fn discarded(app: &LocalRasterApp, id: &str, params: &Value) -> (Option<DocId>, 
         Some(Reach::All) => (0..docs.len()).collect(),
         None => Vec::new(),
     };
-    let mut dirty: Vec<DocId> = affected.into_iter().filter_map(|i| docs.get(i)).filter(|d| unsaved(app, d)).map(|d| d.doc.id).collect();
-    // First the one whose strokes wait: showing another document drops them.
-    dirty.sort_by_key(|id| crate::retouch_ui::remove_pending_doc(app) != Some(*id));
+    let dirty: Vec<DocId> = affected.into_iter().filter_map(|i| docs.get(i)).filter(|d| unsaved(app, d)).map(|d| d.doc.id).collect();
     (target.and_then(|i| docs.get(i)).map(|d| d.doc.id), dirty)
 }
 
@@ -91,7 +102,7 @@ pub fn intercept(app: &mut LocalRasterApp, id: &str, params: &Value) -> bool {
         log::warn!("quitting a window that lost its GPU device before its unsaved work could be saved for recovery");
         return false;
     }
-    let prompt = Prompt { id: id.to_string(), params: params.clone(), target, docs, focused: None, applying: None };
+    let prompt = Prompt { id: id.to_string(), params: params.clone(), target, docs, focused: None, held: None, why: None };
     match &app.discard {
         None => ask(app, prompt),
         // Quitting overrides whatever is pending: it covers every document, so nothing is lost.
@@ -221,18 +232,51 @@ fn advance(app: &mut LocalRasterApp, ctx: &egui::Context) {
     }
 }
 
-/// Applies the Remove strokes of `doc` that wait, for the file to have them. False: not in the document, or not yet, when
-/// [`show`] goes on once the work ends.
+/// Applies the Remove strokes of `doc`, the document in front, that wait, for the file to have them. False: not all are in
+/// the document, or not yet, when [`show`] goes on once the work ends.
 fn apply_strokes(app: &mut LocalRasterApp, doc: DocId) -> bool {
-    let Some(revision) = index_of(app, doc).map(|i| app.session.documents()[i].revision) else { return false };
-    crate::retouch_ui::remove_pending_commit(app);
-    if app.session.job_on(doc).is_some() {
+    while crate::retouch_ui::remove_waits(app, doc) {
+        // Work already running holds the document: it ends first, with the strokes where they are.
+        let (job, ours) = match app.session.job_on(doc) {
+            Some(running) => (running.id, false),
+            None => match crate::retouch_ui::remove_pending_apply(app) {
+                Applied::Done => continue,
+                Applied::Nothing => return true,
+                Applied::Started(job) => (job, true),
+                Applied::Refused(why) => {
+                    ask_again(app, not_applied(&why));
+                    return false;
+                }
+            },
+        };
         if let Some(p) = app.discard.as_mut() {
-            p.applying = Some((doc, revision));
+            p.held = Some(Held { doc, job, ours, ended: None });
         }
         return false;
     }
-    index_of(app, doc).is_some_and(|i| app.session.documents()[i].revision != revision)
+    true
+}
+
+fn not_applied(why: &str) -> String {
+    crate::i18n::fmt(tl!("The strokes to remove were not applied: {error}"), &[("error", why)])
+}
+
+/// The question comes back, saying `why`: the status bar is behind it.
+fn ask_again(app: &mut LocalRasterApp, why: String) {
+    if let Some(p) = app.discard.as_mut() {
+        (p.why, p.focused, p.held) = (Some(why), None, None);
+    }
+}
+
+/// A job ended: the answer that waits for it goes on in [`show`].
+pub(crate) fn work_ended(app: &mut LocalRasterApp, e: &JobEvent) {
+    if let Some(held) = app.discard.as_mut().and_then(|p| p.held.as_mut()).filter(|held| held.job == e.id) {
+        held.ended = Some(match &e.outcome {
+            JobOutcome::Done(_) => Ok(()),
+            JobOutcome::Failed(error) => Err(format!("{}: {error}", e.label)),
+            JobOutcome::Cancelled => Err(crate::i18n::fmt(tl!("Cancelled {label}"), &[("label", &e.label)])),
+        });
+    }
 }
 
 /// Saves `doc`; true once it is saved. A document without a file to write back to asks where in
@@ -240,7 +284,7 @@ fn apply_strokes(app: &mut LocalRasterApp, doc: DocId) -> bool {
 fn save(app: &mut LocalRasterApp, ctx: &egui::Context, doc: DocId) -> bool {
     let Some(i) = index_of(app, doc) else { return false };
     app.session.set_active(i);
-    if crate::retouch_ui::remove_pending_doc(app) == Some(doc) && !apply_strokes(app, doc) {
+    if !apply_strokes(app, doc) {
         return false;
     }
     let saved = crate::menus::invoke_unguarded(app, ctx, "file.save", json!({}));
@@ -299,24 +343,30 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
         }
         return;
     }
-    if let Some((doc, revision)) = app.discard.as_ref().and_then(|p| p.applying) {
-        // The work shows its own progress.
-        if app.session.job_on(doc).is_some() {
-            return;
-        }
-        if let Some(p) = app.discard.as_mut() {
-            (p.applying, p.focused) = (None, None);
-        }
-        // Strokes that could not be applied, or were cancelled, bring the question back.
-        let applied = index_of(app, doc).is_some_and(|i| app.session.documents()[i].revision != revision);
-        if applied && app.discard.as_ref().and_then(|p| p.docs.first()) == Some(&doc) {
-            apply(app, ctx, doc, Answer::Save);
-            return;
+    if let Some(held) = app.discard.as_mut().and_then(|p| p.held.take()) {
+        match held.ended {
+            // The work shows its own progress.
+            None if app.session.job(held.job).is_some() => {
+                if let Some(p) = app.discard.as_mut() {
+                    p.held = Some(held);
+                }
+                return;
+            }
+            Some(Ok(())) if app.discard.as_ref().and_then(|p| p.docs.first()) == Some(&held.doc) => {
+                apply(app, ctx, held.doc, Answer::Save);
+                return;
+            }
+            Some(Err(why)) => ask_again(app, not_applied(&why)),
+            None | Some(Ok(())) => {
+                if let Some(p) = app.discard.as_mut() {
+                    p.focused = None;
+                }
+            }
         }
     }
     let Some(p) = &app.discard else { return };
     let Some(&doc) = p.docs.first() else { return };
-    let (exits, reverts) = (p.id == EXIT, p.id == "file.revert");
+    let (exits, reverts, why) = (p.id == EXIT, p.id == "file.revert", p.why.clone());
     let Some(name) = index_of(app, doc).map(|i| app.session.documents()[i].doc.name.clone()) else {
         // Closed by something else while the prompt was up: nothing left to ask about.
         advance(app, ctx);
@@ -378,6 +428,10 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
         crate::widgets::hairline(ui);
         ui.add_space(8.0);
         ui.label(message);
+        if let Some(why) = why {
+            ui.add_space(8.0);
+            ui.label(egui::RichText::new(why).color(crate::theme::Tokens::get(ctx).danger));
+        }
         ui.add_space(12.0);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
@@ -400,12 +454,18 @@ pub fn show(app: &mut LocalRasterApp, ctx: &egui::Context) {
 
 /// Acts on the answer about `doc`, the document the prompt is asking about.
 fn apply(app: &mut LocalRasterApp, ctx: &egui::Context, doc: DocId, answer: Answer) {
+    if let Some(p) = app.discard.as_mut() {
+        p.why = None;
+    }
     match answer {
-        Answer::Cancel => app.discard = None,
-        Answer::Discard => {
-            if crate::retouch_ui::remove_pending_doc(app) == Some(doc) {
-                crate::retouch_ui::remove_pending_cancel(app);
+        Answer::Cancel => {
+            // A removal this question started is taken back, and gives back its strokes.
+            if let Some(held) = app.discard.take().and_then(|p| p.held).filter(|held| held.ours) {
+                crate::jobs_ui::cancel(app, held.job);
             }
+        }
+        Answer::Discard => {
+            crate::retouch_ui::remove_drop(app, doc);
             advance(app, ctx);
         }
         Answer::Save if save(app, ctx, doc) => advance(app, ctx),
@@ -425,11 +485,15 @@ pub fn inspect(app: &LocalRasterApp) -> Option<Value> {
     let name = index_of(app, doc).and_then(|i| app.session.documents().get(i)).map(|d| d.doc.name.clone())?;
     let reverts = p.id == "file.revert";
     let (choices, default): (&[&str], _) = if reverts { (&["dontSave", "cancel"], "dontSave") } else { (&["save", "dontSave", "cancel"], "save") };
+    let mut fields = json!({"command": p.id, "document": name, "remaining": p.docs.len(), "choices": choices, "default": default});
+    if let Some(why) = &p.why {
+        fields["error"] = json!(why);
+    }
     Some(json!({
         "id": CONTROL_ID,
         "kind": "unsavedChanges",
         "title": if reverts { "Revert" } else { "Unsaved changes" },
-        "fields": {"command": p.id, "document": name, "remaining": p.docs.len(), "choices": choices, "default": default},
+        "fields": fields,
     }))
 }
 

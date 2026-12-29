@@ -103,9 +103,9 @@ within the 15 seconds is a crash, and the first process shows the dialog for it 
   with: unsaved documents; a pressed pointer; a focused text field; New Document, command and Layer Style dialogs, the
   Layers panel's, analysis, workspace and spelling dialogs; Camera Raw, Adaptive Wide Angle, the Filter Gallery and the
   full-window tools; a transform (the symmetry's too), crop, perspective crop, pen path, type edit and polygonal or
-  magnetic lasso in progress; Remove strokes that wait for Enter; files waiting to be placed; questions and file
-  dialogs; background jobs, until they say nothing new for 10 minutes. A new item must end by itself or be on the
-  screen. About and error boxes hold nothing.
+  magnetic lasso in progress; Remove strokes that wait for Enter (on another tab too); files waiting to be placed;
+  questions and file dialogs; background jobs, until they say nothing new for 10 minutes. A new item must end by itself
+  or be on the screen. About and error boxes hold nothing.
 - `Updater::dismiss_offer` runs where the question about unsaved changes is put up (`discard_ui::ask`): the offer is
   drawn over everything.
 - **The end of the Windows session** asks nothing. `on_session_end` queues a recovery copy of each changed document, writes the
@@ -115,7 +115,12 @@ within the 15 seconds is a crash, and the first process shows the dialog for it 
   The copies are written with Autosave off too, as when the graphics device is lost (`gpu_status::save_for_recovery`):
   that preference stops the timer, and here the work would be lost with no question asked.
 - **The question about unsaved changes** covers the Remove strokes that wait for Enter too, though the document looks saved:
-  Yes applies them and saves, No drops them. Their document is asked about first, since showing another one drops them.
+  Yes applies them and saves, No drops them, Cancel leaves them, taking back a removal it finds half done. Work already
+  running on the document ends before they are touched, and only the good end of that job, by its id, goes on to the save. A
+  removal that is refused, fails or is cancelled gives the strokes back (`retouch_ui::remove_ended`), and the question says
+  why itself, since it covers the status bar.
+- **Waiting Remove strokes** belong to their document, layer and channel: with another document in front they are put away
+  (`StrokesAway`) and come back with it. Another tool or layer in the same document still drops them.
 - **Autosave** asks for the frame it needs while a document has changes with no copy on the disk (`autosave` in
   `prefs/prefs_ui/save.rs`), and for none otherwise: an idle app stays asleep.
 - **Recovery copies** of a document wait one at a time: a newer one takes the place of the one waiting, so a disk that does not
