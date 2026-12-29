@@ -154,6 +154,7 @@ pub fn guard_window_close(app: &mut LocalRasterApp, ctx: &egui::Context) {
     if !ctx.input(|i| i.viewport().close_requested()) {
         return;
     }
+    crate::app_menus::close_all(app, ctx);
     if !app.allow_close && intercept(app, EXIT, &Value::Null) {
         ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         ctx.send_viewport_cmd(egui::ViewportCommand::Focus);

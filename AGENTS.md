@@ -115,6 +115,8 @@ measures both again, and `a_document_on_opengl_looks_as_on_the_default_backend` 
   system's title bar: `modal_caption_buttons` (`panels/titlebar.rs`) draws them again above it, since egui gives a modal
   every click behind it. The X runs File › Exit and so ends in `guard_window_close`, like Alt+F4. What is drawn over a modal
   never takes the focus (`Sense::CLICK`, not `Sense::click()`): Tab and the arrows would leave the question for it, unseen.
+- **The keys are the question's**: a request to close, whichever way it came, closes every open menu first
+  (`app_menus::close_all`), egui's and the ones of `MENUS` in `input/app_menus.rs`.
 - **An update** closes the app through the normal path, which asks about documents only, so it starts (and restarts the
   app) only without open work. `open_work` is the one list, and each kind of work has the sentence the card refuses
   with: unsaved documents; a pressed pointer; a focused text field; New Document, command and Layer Style dialogs, the

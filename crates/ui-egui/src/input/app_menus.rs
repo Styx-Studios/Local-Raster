@@ -24,44 +24,56 @@ struct Menu {
     #[cfg_attr(not(test), expect(dead_code, reason = "for the test that looks for menus without a row"))]
     drawn_in: &'static str,
     open: fn(&LocalRasterApp, &Context) -> bool,
+    close: fn(&mut LocalRasterApp, &Context),
     keys: PlainKeys,
-    /// The menu is about what is in the document in front, and goes with it.
-    of_document: Option<OfDocument>,
-}
-
-struct OfDocument {
-    area: fn() -> Id,
-    close: fn(&mut LocalRasterApp),
+    /// The area of a menu about what is in the document in front, which goes with it.
+    of_document: Option<fn() -> Id>,
 }
 
 const MENUS: &[Menu] = &[
     Menu {
         drawn_in: "canvas/canvas_tool_menu.rs",
         open: |app, _| app.ui.canvas_tool_menu.is_some(),
+        close: |app, _| app.ui.canvas_tool_menu = None,
         keys: PlainKeys::Stop,
-        of_document: Some(OfDocument { area: crate::canvas_tool_menu::menu_id, close: |app| app.ui.canvas_tool_menu = None }),
+        of_document: Some(crate::canvas_tool_menu::menu_id),
     },
     Menu {
         drawn_in: "canvas/layer_pick_ui.rs",
         open: |app, _| app.ui.layer_menu.is_some(),
+        close: |app, _| app.ui.layer_menu = None,
         keys: PlainKeys::Stop,
-        of_document: Some(OfDocument { area: crate::layer_pick_ui::menu_id, close: |app| app.ui.layer_menu = None }),
+        of_document: Some(crate::layer_pick_ui::menu_id),
     },
     Menu {
         drawn_in: "brush_mode_menu.rs",
         open: |app, _| app.ui.brush_mode_menu.is_some(),
+        close: |app, _| crate::brush_mode_menu::close(app),
         keys: PlainKeys::Stop,
-        of_document: Some(OfDocument { area: crate::brush_mode_menu::menu_id, close: crate::brush_mode_menu::close }),
+        of_document: Some(crate::brush_mode_menu::menu_id),
     },
     Menu {
         drawn_in: "canvas/paint_mouse.rs",
         open: |app, _| app.ui.brush_picker.is_some(),
+        close: |app, _| crate::brush_picker::close(&mut app.ui),
         keys: PlainKeys::OnlyOfTheBrush,
         // The options bar opens it without a document too.
         of_document: None,
     },
-    Menu { drawn_in: "panels/color_hud.rs", open: |app, _| app.ui.color_hud.is_some(), keys: PlainKeys::Stop, of_document: None },
-    Menu { drawn_in: "panels/toolbar.rs", open: |_, ctx| tool_flyout_open(ctx), keys: PlainKeys::Stop, of_document: None },
+    Menu {
+        drawn_in: "panels/color_hud.rs",
+        open: |app, _| app.ui.color_hud.is_some(),
+        close: |app, _| crate::color_hud::close(&mut app.ui),
+        keys: PlainKeys::Stop,
+        of_document: None,
+    },
+    Menu {
+        drawn_in: "panels/toolbar.rs",
+        open: |_, ctx| tool_flyout_open(ctx),
+        close: |_, ctx| close_tool_flyout(ctx),
+        keys: PlainKeys::Stop,
+        of_document: None,
+    },
 ];
 
 /// The tools behind a button of the toolbar: the button they are open at, kept in egui's memory under this id.
@@ -71,6 +83,24 @@ pub(crate) fn tool_flyout_id() -> Id {
 
 pub(crate) fn tool_flyout_open(ctx: &Context) -> bool {
     ctx.data(|d| d.get_temp::<(Id, Rect)>(tool_flyout_id())).is_some()
+}
+
+fn close_tool_flyout(ctx: &Context) {
+    ctx.data_mut(|d| d.remove::<(Id, Rect)>(tool_flyout_id()));
+}
+
+/// Closes every menu, egui's own too: a question comes up, and the keys are its. A menu left open under it would take the
+/// first Esc, and Enter would run its lit row on the document the question is about.
+pub(crate) fn close_all(app: &mut LocalRasterApp, ctx: &Context) {
+    egui::Popup::close_all(ctx);
+    for menu in MENUS {
+        (menu.close)(app, ctx);
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn any_open(app: &LocalRasterApp, ctx: &Context) -> bool {
+    egui::Popup::is_any_open(ctx) || MENUS.iter().any(|menu| (menu.open)(app, ctx))
 }
 
 /// The toolbar drew its flyout in this pass.
@@ -83,7 +113,7 @@ pub(crate) fn tool_flyout_drawn(ctx: &Context) {
 pub(crate) fn begin_pass(app: &mut LocalRasterApp, ctx: &Context) {
     let front = app.session.active().map(|st| st.doc.id);
     for menu in MENUS {
-        let Some(OfDocument { area, close }) = &menu.of_document else { continue };
+        let Some(area) = menu.of_document else { continue };
         let id = of_document_id(area());
         if !(menu.open)(app, ctx) {
             ctx.data_mut(|d| d.remove::<Option<DocId>>(id));
@@ -92,12 +122,12 @@ pub(crate) fn begin_pass(app: &mut LocalRasterApp, ctx: &Context) {
         // The first pass that sees it open tells whose it is: the press that opens it brings its document to the front.
         let document = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || front));
         if front.is_none() || document != front {
-            close(app);
+            (menu.close)(app, ctx);
         }
     }
     let drawn = ctx.data_mut(|d| d.remove_temp::<bool>(tool_flyout_id().with("drawn"))).is_some();
-    if !drawn && tool_flyout_open(ctx) {
-        ctx.data_mut(|d| d.remove::<(Id, Rect)>(tool_flyout_id()));
+    if !drawn {
+        close_tool_flyout(ctx);
     }
 }
 

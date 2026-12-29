@@ -417,6 +417,86 @@ fn a_request_to_close_takes_the_keyboard_off_the_bar() {
     }
 }
 
+/// The window is asked to close with a menu of the bar open: the menu goes, and the question hears the first key.
+#[test]
+fn a_request_to_close_closes_the_open_menu() {
+    /// The app with unsaved work and the menu `top` open by the mouse, with its row `lit` under the pointer.
+    fn with_menu(top: &str, lit: Option<&str>) -> Harness<'static, LocalRasterApp> {
+        let mut h = Harness::builder().with_size(egui::vec2(1280.0, 800.0)).with_max_steps(64).build_eframe(|cc| {
+            LocalRasterApp::setup_context(&cc.egui_ctx, Default::default());
+            let mut app = app();
+            app.services.native_menu = None;
+            app.run("edit.fill", json!({"color": "#ff0000"})).unwrap();
+            app
+        });
+        h.run_steps(4);
+        let title = h.get_by_label(top).rect().center();
+        h.hover_at(title);
+        h.step();
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton { pos: title, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+            h.step();
+        }
+        h.run_steps(3);
+        assert!(is_open(&h.ctx), "{top} is open");
+        if let Some(lit) = lit {
+            let at = rows(&h, 0).iter().position(|row| row.command.as_deref() == Some(lit)).expect("the row");
+            assert!(rows(&h, 0)[at].enabled);
+            let row = rows(&h, 0)[at].rect.center();
+            h.hover_at(row);
+            h.run_steps(3);
+            assert_eq!(Nav::current(&h.ctx).highlighted(0), Some(at), "{lit} is lit");
+        }
+        h
+    }
+    fn alt_f4(h: &mut Harness<'static, LocalRasterApp>) {
+        let alt = |pressed| egui::Event::Key { key: egui::Key::AltLeft, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+        h.event(alt(true));
+        h.step();
+        h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+        h.step();
+        h.event(alt(false));
+        h.run_steps(3);
+        assert!(h.state().discard.is_some(), "the question is up");
+    }
+
+    for (top, lit) in [("File", None), ("File", Some("file.new")), ("Help", None)] {
+        let mut h = with_menu(top, lit);
+        alt_f4(&mut h);
+        assert!(!egui::Popup::is_any_open(&h.ctx), "{top} is still open under the question");
+        key(&mut h, egui::Key::Escape);
+        assert!(h.state().discard.is_none(), "the first Esc answers over {top}");
+    }
+
+    let mut h = with_menu("File", None);
+    let sub = rows(&h, 0).into_iter().find(|row| row.enabled && row.command.is_none()).expect("a row with a submenu");
+    h.hover_at(sub.rect.center());
+    h.run_steps(3);
+    if rows(&h, 1).is_empty() {
+        key(&mut h, egui::Key::ArrowRight);
+    }
+    assert!(!rows(&h, 1).is_empty(), "the submenu is open");
+    alt_f4(&mut h);
+    assert!(!egui::Popup::is_any_open(&h.ctx) && Nav::current(&h.ctx).top.is_none(), "the submenu is still open");
+    key(&mut h, egui::Key::Escape);
+    assert!(h.state().discard.is_none(), "the first Esc answers over a submenu");
+
+    let mut h = with_menu("Edit", Some("edit.clear"));
+    let (show, files) = crate::file_dialog::fake(vec![None]);
+    h.state_mut().services.file_dialog = Some(show);
+    let steps = |h: &Harness<'static, LocalRasterApp>| h.state().session.active().unwrap().history.past_len();
+    let before = steps(&h);
+    alt_f4(&mut h);
+    key(&mut h, egui::Key::Enter);
+    assert_eq!((steps(&h), files.borrow().len()), (before, 1), "Enter is Yes, not Clear");
+
+    let mut h = with_menu("File", None);
+    alt_f4(&mut h);
+    key(&mut h, egui::Key::N);
+    assert!(h.state().ui.dialogs.is_empty(), "N opened New Document");
+    assert!(h.state().allow_close && h.state().discard.is_none(), "N is No");
+}
+
 /// Checked, unchecked and plain rows (and submenu headers) start their label at the same x, in
 /// any script: the checkmark column has a fixed width instead of padding characters (#5705).
 #[test]

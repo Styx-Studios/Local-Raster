@@ -136,6 +136,75 @@ fn keys_do_nothing_behind_the_other_menus_of_the_app() {
     }
 }
 
+/// The window is asked to close with a menu open that is not the menu bar's: it goes, and the first Esc answers the question.
+#[test]
+fn a_request_to_close_closes_every_menu() {
+    type Open = fn(&mut App);
+    fn at_the_canvas(h: &mut App, tool: Tool, open: fn(&mut LocalRasterApp, &egui::Context)) {
+        h.state_mut().ui.tool = tool;
+        h.run_steps(2);
+        let ctx = h.ctx.clone();
+        open(h.state_mut(), &ctx);
+    }
+    let menus: [(&str, Open); 7] = [
+        ("the menu of a layer", |h| {
+            let row = crate::layer_row_ui::recorded(&h.ctx).into_iter().next().expect("a row is drawn");
+            let at = row.name.map_or(row.row.center(), |r| r.center());
+            h.hover_at(at);
+            h.step();
+            for pressed in [true, false] {
+                h.event(Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+                h.step();
+            }
+        }),
+        ("the menu of the tool", |h| {
+            at_the_canvas(h, Tool::RectMarquee, |app, ctx| {
+                assert!(crate::canvas_tool_menu::open_at(app, ctx, Tool::RectMarquee, [500.0, 400.0], None));
+            });
+        }),
+        ("the list of layers", |h| {
+            at_the_canvas(h, Tool::RectMarquee, |app, _| {
+                app.ui.layer_menu = Some(crate::layer_pick_ui::LayerMenu { pos: [500.0, 400.0], layers: vec![(1, "Ink".into())] });
+            });
+        }),
+        ("the modes of the brush", |h| at_the_canvas(h, Tool::Brush, |app, ctx| crate::brush_mode_menu::open(app, ctx, [500.0, 400.0]))),
+        ("the brush picker", |h| at_the_canvas(h, Tool::Brush, |app, ctx| crate::brush_picker::open(&mut app.ui, ctx, [500.0, 400.0]))),
+        ("the colour under the brush", |h| at_the_canvas(h, Tool::Brush, |app, _| crate::color_hud::open(app, [500.0, 400.0], false))),
+        ("the tools of a button", |h| at_the_canvas(h, Tool::RectMarquee, flyout_of_the_marquee)),
+    ];
+    for (what, open) in menus {
+        let mut h = harness();
+        open(&mut h);
+        h.run_steps(3);
+        assert!(crate::app_menus::any_open(h.state(), &h.ctx), "{what} is open");
+        h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+        h.run_steps(3);
+        assert!(h.state().discard.is_some(), "the question is up");
+        assert!(!crate::app_menus::any_open(h.state(), &h.ctx), "{what} is still open under the question");
+        press(&mut h, Key::Escape);
+        assert!(h.state().discard.is_none(), "the first Esc answers over {what}");
+        press(&mut h, Key::Delete);
+        assert_eq!(layers(&h), 1, "{what}: the keys are the document's again");
+    }
+}
+
+/// Ctrl+Q and the X get to the same question as Alt+F4.
+#[test]
+fn ctrl_q_with_a_menu_open_closes_it() {
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    assert!(crate::canvas_tool_menu::open_at(h.state_mut(), &ctx, Tool::RectMarquee, [500.0, 400.0], None));
+    h.run_steps(3);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Q);
+    h.run_steps(1);
+    // The window answers the command with the request, which the harness doesn't.
+    h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+    h.run_steps(3);
+    assert!(h.state().discard.is_some() && h.state().ui.canvas_tool_menu.is_none());
+    press(&mut h, Key::Escape);
+    assert!(h.state().discard.is_none());
+}
+
 /// The brush picker is about the brush, and so are the digits and the brackets: those go on.
 #[test]
 fn only_the_keys_of_the_brush_work_behind_its_picker() {
