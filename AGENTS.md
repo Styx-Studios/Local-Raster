@@ -111,7 +111,7 @@ strokes of layer effects came out wrong. By hand, with an OpenGL driver: `what_t
 measures both again, and `a_document_on_opengl_looks_as_on_the_default_backend` (`crates/ui-egui`) compares the pictures.
 
 ## Closing (`crates/ui-egui/src/closing.rs`)
-- **The window's own buttons** work over whatever modal is up, as with the
+- **The window's own buttons** work over whatever modal is up and over the shade of Camera Raw's own window, as with the
   system's title bar: `modal_caption_buttons` (`panels/titlebar.rs`) draws them again above it, since egui gives a modal
   every click behind it. The X runs File › Exit and so ends in `guard_window_close`, like Alt+F4. What is drawn over a modal
   never takes the focus (`Sense::CLICK`, not `Sense::click()`): Tab and the arrows would leave the question for it, unseen.

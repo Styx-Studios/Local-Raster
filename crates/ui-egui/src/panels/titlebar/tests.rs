@@ -298,6 +298,10 @@ fn covered_app(over: &str, size: egui::Vec2) -> (egui_kittest::Harness<'static, 
         "File Info" => Some("file.fileInfo"),
         "the question of Close" => Some("file.close"),
         "the question of Revert" => Some("file.revert"),
+        "Camera Raw" => {
+            ctx.set_embed_viewports(false);
+            Some("filter.cameraRaw")
+        }
         "the progress of a job" => {
             let opened = gate.clone();
             let work = move |ctx: &localraster_engine::jobs::JobCtx| {
@@ -317,11 +321,12 @@ fn covered_app(over: &str, size: egui::Vec2) -> (egui_kittest::Harness<'static, 
         crate::menus::invoke(h.state_mut(), &ctx, command, json!({})).unwrap();
     }
     h.run_steps(4);
-    assert_eq!(h.ctx.memory(|m| m.top_modal_layer()).is_some(), over != "nothing", "{over}");
+    assert_eq!(h.ctx.memory(|m| m.top_modal_layer()).is_some(), !["nothing", "Camera Raw"].contains(&over), "{over}");
+    assert_eq!(h.state().camera_raw.is_some(), over == "Camera Raw");
     (h, gate)
 }
 
-const COVERS: [&str; 5] = ["nothing", "File Info", "the progress of a job", "the question of Close", "the question of Revert"];
+const COVERS: [&str; 6] = ["nothing", "File Info", "the progress of a job", "the question of Close", "the question of Revert", "Camera Raw"];
 
 /// The command that waits for the answer about unsaved work.
 fn asked(h: &egui_kittest::Harness<'static, LocalRasterApp>) -> Option<String> {
@@ -336,8 +341,8 @@ fn click_at(h: &mut egui_kittest::Harness<'static, LocalRasterApp>, at: Pos2) {
     h.run_steps(2);
 }
 
-/// The X asks about the work over a dialog, the progress of a job and the question about another command, as Alt+F4
-/// does; and the question is on top, for the pointer to answer.
+/// The X asks about the work over a dialog, the progress of a job, the question about another command and the shade of Camera
+/// Raw, as Alt+F4 does; and the question is on top, for the pointer to answer.
 #[test]
 fn the_x_asks_to_leave_over_whatever_covers_the_window() {
     use egui_kittest::kittest::Queryable;
@@ -380,7 +385,7 @@ fn a_screen_reader_finds_each_button_of_the_window_once() {
 #[test]
 fn the_title_bar_takes_no_focus_from_what_covers_it() {
     for size in [vec2(1280.0, 800.0), vec2(1920.0, 1080.0)] {
-        for over in COVERS.into_iter().filter(|over| *over != "nothing") {
+        for over in COVERS.into_iter().filter(|over| !["nothing", "Camera Raw"].contains(over)) {
             let (mut h, gate) = covered_app(over, size);
             let front = h.ctx.memory(|m| m.top_modal_layer()).expect("a modal");
             for key in [egui::Key::Tab, egui::Key::ArrowRight, egui::Key::ArrowUp, egui::Key::ArrowLeft, egui::Key::ArrowDown] {

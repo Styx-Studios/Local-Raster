@@ -287,10 +287,10 @@ pub fn caption_buttons(app: &mut LocalRasterApp, ui: &mut Ui, bar: Rect) {
     buttons(app, ui, bar, if captions.covered { Place::Covered } else { Place::Bar });
 }
 
-/// Whether the caption buttons in `bar` are under a modal and can be
-/// drawn over it: no menu is open and no dialog was moved over them.
+/// Whether the caption buttons in `bar` are under a modal, or under the shade of Camera Raw in a window of its own, and
+/// can be drawn over it: no menu is open and no dialog was moved over them.
 fn captions_covered(app: &LocalRasterApp, ctx: &egui::Context, bar: Rect) -> bool {
-    let modal = ctx.memory(|m| m.top_modal_layer()).is_some();
+    let modal = ctx.memory(|m| m.top_modal_layer()).is_some() || (app.camera_raw.is_some() && !ctx.embed_viewports());
     if !modal || egui::Popup::is_any_open(ctx) {
         return false;
     }

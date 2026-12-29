@@ -184,7 +184,7 @@ pub fn separate_mip_targets(backend: wgpu::Backend, vendor: u32, setting: Option
 
 /// Why documents are composited on the CPU on `backend`, and only shown with the GPU: on OpenGL the pipelines compile one
 /// after the other (`localraster_gpu::threads`), nearly 4 seconds with nothing on the screen on an Intel UHD 630, and there
-/// it drew some strokes of layer effects wrong. `the_compositor_builds_and_draws_on_opengl` in `localraster-gpu` measures both.
+/// it drew some strokes of layer effects wrong. `what_the_compositor_does_on_opengl` in `localraster-gpu` measures both.
 fn no_compositor_on(backend: wgpu::Backend) -> Option<&'static str> {
     (backend == wgpu::Backend::Gl).then_some("with OpenGL, documents are composited on the CPU")
 }
