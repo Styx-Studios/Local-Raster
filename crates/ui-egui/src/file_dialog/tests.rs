@@ -532,6 +532,32 @@ fn save_paths_without_an_extension_get_the_suggested_one() {
     assert_eq!(*written.borrow(), ["/pics/cat.psd", "/pics/dog.png"]);
 }
 
+/// A name typed with a dot at its end has no extension, and the dot is not part of it, whoever adds the extension: this app,
+/// or the system's dialog, which puts its own after the dot.
+#[test]
+fn a_dot_at_the_end_of_a_typed_name_is_not_doubled() {
+    let cases = [
+        ("/pics/cat.", "/pics/cat.psd"),
+        ("/pics/cat..psd", "/pics/cat.psd"),
+        ("/pics/cat..png", "/pics/cat.png"),
+        ("/pics/cat...PSD", "/pics/cat.psd"),
+        ("/pics/v1.2..psd", "/pics/v1.2.psd"),
+        ("/a.b./cat", "/a.b./cat.psd"),
+        ("/pics/.cat", "/pics/.cat.psd"),
+        ("/pics/scan.2024", "/pics/scan.2024"),
+    ];
+    for (typed, file) in cases {
+        let (mut app, open, written) = app();
+        save_as(&mut app, &open, typed);
+        assert_eq!(*written.borrow(), [file], "{typed}");
+    }
+    // A document whose own name is so keeps it when it is saved under the name it was offered.
+    let (mut app, open, written) = app();
+    app.session.active_mut().unwrap().path = Some("/pics/cat..psd".into());
+    save_as(&mut app, &open, "/pics/cat..psd");
+    assert_eq!(*written.borrow(), ["/pics/cat..psd"]);
+}
+
 /// The question whether to replace a file (`replace_prompt`), when one is open.
 fn replace_prompt(app: &LocalRasterApp) -> Option<u64> {
     app.ui.dialogs.iter().find(|d| crate::replace_prompt::owns(&d.fields)).map(|d| d.id)

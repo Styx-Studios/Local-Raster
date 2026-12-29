@@ -163,11 +163,10 @@ impl LocalRasterApp {
         // The format comes from the extension, so a name typed without one (common where file
         // extensions are hidden, #5039) gets the suggested file's extension, as Photoshop's
         // Save As appends the extension of the chosen file type.
-        let suggested_ext = suggested.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase());
-        let ext = suggested_ext.clone();
+        let offered = suggested.clone();
         let asked = self.ask_file(FileDialogRequest::Save { suggested: suggested.to_string_lossy().into_owned() }, move |app, answer| match answer {
             FileDialogAnswer::SaveTo(path) => {
-                let path = saved_path(app, &path, suggested_ext.as_deref());
+                let path = saved_path(app, &path, &offered);
                 // The web answers a download name, which has no folder to remember.
                 if let Some(doc) = doc
                     && let Some(dir) = Path::new(&path).parent().filter(|p| !p.as_os_str().is_empty())
@@ -179,7 +178,7 @@ impl LocalRasterApp {
             _ => Err(UNEXPECTED.into()),
         })?;
         if let Some(p) = self.file_dialog.as_mut() {
-            p.saved_path = Some(Box::new(move |app, path| saved_path(app, path, ext.as_deref())));
+            p.saved_path = Some(Box::new(move |app, path| saved_path(app, path, &suggested)));
         }
         Ok(asked)
     }
@@ -361,13 +360,20 @@ impl LocalRasterApp {
 
 /// The path a save writes to for the path the save dialog answered: its extension lowercased
 /// when Preferences ▸ File Handling › Lowercase Extension is on, and a name without one given
-/// `suggested_ext`, the suggested file's.
-fn saved_path(app: &LocalRasterApp, answered: &str, suggested_ext: Option<&str>) -> String {
-    let path = LocalRasterApp::lowercased_extension(app, answered.to_string());
-    match suggested_ext {
-        Some(ext) if Path::new(&path).extension().is_none() => Path::new(&path).with_extension(ext).to_string_lossy().into_owned(),
-        _ => path,
-    }
+/// the `suggested` file's. A name typed with a dot at its end (`art.`) is one without an extension, also where the system
+/// put the extension after that dot (`art..psd`, on Windows and Linux), unless the suggested name was already so.
+fn saved_path(app: &LocalRasterApp, answered: &str, suggested: &Path) -> String {
+    let answered = LocalRasterApp::lowercased_extension(app, answered.to_string());
+    let Some(name) = Path::new(&answered).file_name().and_then(|n| n.to_str()) else { return answered };
+    let Some(folder) = answered.strip_suffix(name) else { return answered };
+    let (stem, typed) = match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() && !ext.is_empty() => (stem, Some(ext)),
+        _ => (name, None),
+    };
+    let stem = if suggested.file_stem().is_some_and(|s| s == stem) { stem } else { stem.trim_end_matches('.') };
+    let ext = typed.map(str::to_owned).or_else(|| suggested.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase));
+    let saved = ext.filter(|_| !stem.is_empty()).map(|ext| format!("{folder}{stem}.{ext}"));
+    saved.unwrap_or(answered)
 }
 
 /// The folder an open dialog starts in: the directory of the most recent file (UI-217-3).
