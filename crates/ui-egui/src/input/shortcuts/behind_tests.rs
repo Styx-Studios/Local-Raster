@@ -35,13 +35,20 @@ fn press(h: &mut App, key: Key) {
     h.run_steps(2);
 }
 
-/// Delete, a tool's letter and an opacity digit: none of them does anything.
+/// Delete, the letters of two tools and an opacity digit: none of them does anything.
 fn assert_keys_stop(h: &mut App, what: &str) {
-    for key in [Key::Delete, Key::Backspace, Key::B, Key::Num5] {
+    let (tool, brush) = (h.state().ui.tool, h.state().session.tools.brush.clone());
+    for key in [Key::Delete, Key::Backspace, Key::B, Key::V, Key::Num5, Key::CloseBracket] {
         press(h, key);
     }
+    assert_untouched(h, tool, what);
+    assert!(h.state().session.tools.brush == brush, "{what}: a key changed the brush behind it");
+}
+
+/// The layer "Ink" is there with its opacity, and `tool` is still the one chosen.
+fn assert_untouched(h: &App, tool: Tool, what: &str) {
     assert_eq!(layers(h), 2, "{what}: Delete took the layer behind it");
-    assert_eq!(h.state().ui.tool, Tool::RectMarquee, "{what}: a letter changed the tool behind it");
+    assert_eq!(h.state().ui.tool, tool, "{what}: a letter changed the tool behind it");
     let st = h.state().session.active().unwrap();
     assert_eq!(st.active_layer.and_then(|l| st.doc.layer(l)).unwrap().opacity, 1.0, "{what}: a digit changed the layer behind it");
 }
@@ -92,6 +99,163 @@ fn keys_do_nothing_behind_a_menu_of_the_canvas() {
         h.run_steps(3);
         assert_eq!(layers(&h), 3, "{what}: Ctrl+J");
     }
+}
+
+/// The tools behind the marquee's button, as a press on it opens them.
+fn flyout_of_the_marquee(app: &mut LocalRasterApp, ctx: &egui::Context) {
+    assert_eq!(app.ui.tool, Tool::RectMarquee);
+    let anchor = egui::Rect::from_min_size(egui::pos2(4.0, 120.0), egui::vec2(30.0, 30.0));
+    ctx.data_mut(|d| d.insert_temp(crate::app_menus::tool_flyout_id(), (egui::Id::unique(("tool-slot", MARQUEE_SLOT)), anchor)));
+    // The toolbar draws it in the pass of the press.
+    crate::app_menus::tool_flyout_drawn(ctx);
+}
+
+/// The place of the marquee among the buttons of the toolbar.
+const MARQUEE_SLOT: usize = 1;
+
+/// The rest of the menus the app draws by itself.
+#[test]
+fn keys_do_nothing_behind_the_other_menus_of_the_app() {
+    type Open = fn(&mut LocalRasterApp, &egui::Context);
+    let menus: [(&str, Tool, Open); 3] = [
+        ("the tools of a button", Tool::RectMarquee, flyout_of_the_marquee),
+        ("the colour under the brush", Tool::Brush, |app, _| crate::color_hud::open(app, [500.0, 400.0], false)),
+        ("the modes of the brush", Tool::Brush, |app, ctx| crate::brush_mode_menu::open(app, ctx, [500.0, 400.0])),
+    ];
+    for (what, tool, open) in menus {
+        let mut h = harness();
+        h.state_mut().ui.tool = tool;
+        h.run_steps(2);
+        let ctx = h.ctx.clone();
+        open(h.state_mut(), &ctx);
+        h.run_steps(2);
+        assert_keys_stop(&mut h, what);
+        press(&mut h, Key::Escape);
+        press(&mut h, Key::Delete);
+        assert_eq!(layers(&h), 1, "{what}: with Esc it is gone, and the key is the document's again");
+    }
+}
+
+/// The brush picker is about the brush, and so are the digits and the brackets: those go on.
+#[test]
+fn only_the_keys_of_the_brush_work_behind_its_picker() {
+    let mut h = harness();
+    h.state_mut().ui.tool = Tool::Brush;
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    crate::brush_picker::open(&mut h.state_mut().ui, &ctx, [500.0, 400.0]);
+    h.run_steps(2);
+    for key in [Key::Delete, Key::Backspace, Key::V, Key::E, Key::X, Key::ArrowDown] {
+        press(&mut h, key);
+    }
+    // On Windows Shift+Delete arrives as a Cut.
+    h.event_modifiers(Event::Cut, Modifiers::SHIFT);
+    h.run_steps(2);
+    assert_untouched(&h, Tool::Brush, "the brush picker");
+    assert!(h.state().ui.dialogs.is_empty(), "Shift+Delete opened Fill");
+
+    let size = h.state().session.tools.brush.size;
+    press(&mut h, Key::Num5);
+    press(&mut h, Key::CloseBracket);
+    let brush = &h.state().session.tools.brush;
+    assert_eq!(brush.opacity, 0.5, "a digit is the opacity of the brush");
+    assert!(brush.size > size, "a bracket is its size");
+    // The key of the bracket where it types something else.
+    let size = brush.size;
+    let plus = Event::Key { key: Key::Plus, physical_key: Some(Key::CloseBracket), pressed: true, repeat: false, modifiers: Modifiers::NONE };
+    h.event(plus);
+    h.event(Event::Text("+".into()));
+    h.run_steps(2);
+    assert!(h.state().session.tools.brush.size > size, "the bracket of a German keyboard");
+    // One of these with another key: neither acts, rather than both.
+    h.event(Event::Key { key: Key::Num9, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+    h.event(Event::Key { key: Key::Delete, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+    h.run_steps(2);
+    assert_untouched(&h, Tool::Brush, "the brush picker");
+    assert!(h.state().ui.brush_picker.is_some());
+}
+
+/// With a tool whose digits are the layer's opacity they stop too.
+#[test]
+fn a_digit_never_reaches_the_layer_behind_the_brush_picker() {
+    let mut h = harness();
+    h.state_mut().ui.tool = Tool::QuickSelection;
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    crate::brush_picker::open(&mut h.state_mut().ui, &ctx, [500.0, 400.0]);
+    h.run_steps(2);
+    assert!(h.state().ui.brush_picker.is_some());
+    press(&mut h, Key::Num5);
+    assert_untouched(&h, Tool::QuickSelection, "the brush picker");
+}
+
+/// A menu of a document goes with it: nothing draws it any more, so nothing would close it either.
+#[test]
+fn the_menus_of_a_document_go_with_it() {
+    type Open = fn(&mut LocalRasterApp, &egui::Context);
+    let menus: [(&str, Open); 3] = [
+        ("the menu of the tool", |app, ctx| assert!(crate::canvas_tool_menu::open_at(app, ctx, Tool::RectMarquee, [500.0, 400.0], None))),
+        ("the list of layers", |app, _| {
+            app.ui.layer_menu = Some(crate::layer_pick_ui::LayerMenu { pos: [500.0, 400.0], layers: vec![(1, "Ink".into())] });
+        }),
+        ("the modes of the brush", |app, ctx| {
+            app.ui.tool = Tool::Brush;
+            crate::brush_mode_menu::open(app, ctx, [500.0, 400.0]);
+        }),
+    ];
+    let open_menus = |h: &App| {
+        let ui = &h.state().ui;
+        [ui.canvas_tool_menu.is_some(), ui.layer_menu.is_some(), ui.brush_mode_menu.is_some()].iter().filter(|open| **open).count()
+    };
+    for (what, open) in menus {
+        for closed in [true, false] {
+            let mut h = harness();
+            let ctx = h.ctx.clone();
+            open(h.state_mut(), &ctx);
+            h.run_steps(3);
+            assert_eq!(open_menus(&h), 1, "{what} is open");
+            if closed {
+                h.state_mut().session.close(0);
+            } else {
+                h.state_mut().run("file.new", json!({"width": 200, "height": 200})).unwrap();
+            }
+            h.run_steps(2);
+            assert_eq!(open_menus(&h), 0, "{what} outlived its document (closed: {closed})");
+            press(&mut h, Key::M);
+            assert_eq!(h.state().ui.tool, Tool::RectMarquee, "{what}: the letters are the app's again (closed: {closed})");
+            press(&mut h, Key::B);
+            assert_eq!(h.state().ui.tool, Tool::Brush, "{what}: the letters are the app's again (closed: {closed})");
+        }
+    }
+}
+
+/// The press that opens a menu on another document brings that one to the front first.
+#[test]
+fn a_menu_that_opens_again_on_another_document_stays() {
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    let open = |h: &mut App| assert!(crate::canvas_tool_menu::open_at(h.state_mut(), &ctx, Tool::RectMarquee, [500.0, 400.0], None));
+    open(&mut h);
+    h.run_steps(3);
+    h.state_mut().run("file.new", json!({"width": 200, "height": 200})).unwrap();
+    open(&mut h);
+    h.run_steps(3);
+    assert!(h.state().ui.canvas_tool_menu.is_some());
+}
+
+/// The toolbar was hidden with the tools of a button open: they went with it.
+#[test]
+fn the_tools_of_a_button_go_with_the_toolbar() {
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    flyout_of_the_marquee(h.state_mut(), &ctx);
+    h.run_steps(2);
+    press(&mut h, Key::B);
+    assert_eq!(h.state().ui.tool, Tool::RectMarquee, "the flyout is open");
+    h.state_mut().ui.panels.toolbar = false;
+    h.run_steps(3);
+    press(&mut h, Key::B);
+    assert_eq!(h.state().ui.tool, Tool::Brush);
 }
 
 fn offer(h: &mut App) {

@@ -182,6 +182,7 @@ pub use dialogs::vp_ui;
 pub use dialogs::wide_angle_ui;
 use input::alt_grab;
 use input::answer_keys;
+use input::app_menus;
 use input::blend_keys;
 use input::control_click;
 pub use input::hold_keys;

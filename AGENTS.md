@@ -143,8 +143,11 @@ within the 15 seconds is a crash, and the first process shows the dialog for it 
   modal, so its focused button isn't pressed either. Drawing order doesn't tell who is on top: egui raises a modal when it
   comes up, so "Save changes?" is over the dialog it finds open and an error is over "Save changes?". The job progress asks
   `covered` before it takes Esc. A new modal must call `asking`, or the ones behind it hear one more key.
-- **A menu opened with the mouse** has no focus: `menu_open` in `shortcuts.rs` keeps plain keys from the document behind any
-  popup, and a menu the canvas draws by itself needs its line there. Commands with Ctrl run.
+- **A menu opened with the mouse** has no focus: `app_menus::keeps_the_keys` keeps plain keys from the document behind any
+  popup of egui and any menu the app draws with an `egui::Area`. Those have a row each in `app_menus::MENUS`, and a test
+  reads the sources and fails on an `Area::new` without one. Commands with Ctrl run. The brush picker lets the digits and
+  the brackets through, as they set the brush (not with Quick Selection, whose digits are the layer's opacity). A menu of a
+  document closes with it, and as another one comes to the front (`app_menus::begin_pass`).
 - **The card of an update** keeps the keys of the main window from the app (`craft-update`). What reaches the app another way
   asks `updates_ui::card_over`: the keys of a floating panel's window, a held temporary tool, the rename of a layer, which
   goes on once the card is gone.

@@ -57,6 +57,16 @@ fn digit(k: Key) -> Option<u8> {
     })
 }
 
+/// Whether a press is a digit: by the physical key first, so ⇧+digit is still one whatever symbol the layout puts there.
+pub(crate) fn is_digit(key: Key, physical_key: Option<Key>) -> bool {
+    physical_key.and_then(digit).or_else(|| digit(key)).is_some()
+}
+
+/// Whether the digits set the opacity of the active layer, with `tool`.
+pub(crate) fn of_the_layer(tool: Tool) -> bool {
+    target(tool) == Target::Layer
+}
+
 /// Consumes this frame's unmodified (or ⇧) digit presses and applies them.
 pub fn handle(app: &mut LocalRasterApp, ctx: &egui::Context) {
     let presses: Vec<(u8, bool)> = ctx.input_mut(|i| {

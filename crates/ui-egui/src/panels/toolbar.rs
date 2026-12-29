@@ -118,7 +118,7 @@ pub fn toolbar(app: &mut LocalRasterApp, ui: &mut egui::Ui) {
                 ui.painter().add(mesh);
             }
             ui.spacing_mut().item_spacing = vec2(2.0, 3.0);
-            let flyout_id = egui::Id::unique("tool-flyout");
+            let flyout_id = crate::app_menus::tool_flyout_id();
             let held_id = flyout_id.with("held");
             if ui.input(|i| i.pointer.any_pressed()) {
                 ui.data_mut(|d| d.remove::<egui::Id>(held_id));
@@ -215,6 +215,7 @@ pub fn toolbar(app: &mut LocalRasterApp, ui: &mut egui::Ui) {
                                     if let Some((open_key, anchor)) = ui.data(|d| d.get_temp::<(egui::Id, Rect)>(flyout_id))
                                         && open_key == key
                                     {
+                                        crate::app_menus::tool_flyout_drawn(ui.ctx());
                                         // Beside the tool, towards the canvas.
                                         let (pivot, pos) = if crate::direction::is_rtl() {
                                             (egui::Align2::RIGHT_TOP, anchor.left_top() - vec2(6.0, 0.0))

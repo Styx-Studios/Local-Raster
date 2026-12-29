@@ -1104,7 +1104,7 @@ fn choose_pen(app: &mut LocalRasterApp, ctx: &Context, menu: &CanvasToolMenu, co
     Ok(())
 }
 
-fn menu_id() -> egui::Id {
+pub(crate) fn menu_id() -> egui::Id {
     egui::Id::unique("canvas-selection-menu")
 }
 

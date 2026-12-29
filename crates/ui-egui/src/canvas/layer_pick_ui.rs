@@ -61,7 +61,7 @@ pub fn choose(app: &mut LocalRasterApp, layer: u64) {
     }
 }
 
-fn menu_id() -> egui::Id {
+pub(crate) fn menu_id() -> egui::Id {
     egui::Id::unique("canvas-layer-menu")
 }
 

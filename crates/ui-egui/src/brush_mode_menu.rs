@@ -209,7 +209,7 @@ pub(crate) fn open(app: &mut LocalRasterApp, ctx: &Context, pos: [f32; 2]) {
     crate::canvas_popup::mark_open(ctx, menu_id());
 }
 
-fn close(app: &mut LocalRasterApp) {
+pub(crate) fn close(app: &mut LocalRasterApp) {
     app.ui.brush_mode_menu = None;
     app.ui.brush_mode_menu_tool = None;
 }

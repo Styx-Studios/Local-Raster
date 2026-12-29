@@ -1,5 +1,6 @@
 pub(super) mod alt_grab;
 pub(super) mod answer_keys;
+pub(super) mod app_menus;
 pub(super) mod blend_keys;
 pub(super) mod control_click;
 pub mod hold_keys;

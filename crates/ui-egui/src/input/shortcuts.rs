@@ -482,11 +482,6 @@ pub fn handle(app: &mut LocalRasterApp, ctx: &egui::Context) {
     }
 }
 
-/// Whether a menu or another popup is open over the window: one of egui's, or one the canvas draws by itself.
-fn menu_open(app: &LocalRasterApp, ctx: &egui::Context) -> bool {
-    egui::Popup::is_any_open(ctx) || app.ui.canvas_tool_menu.is_some() || app.ui.layer_menu.is_some() || app.ui.brush_mode_menu.is_some()
-}
-
 fn preflight_keys(app: &mut LocalRasterApp, ctx: &egui::Context) -> bool {
     // A held tool letter released: a temporary tool gives the previous one back (#2672).
     crate::spring_tools::tick(app, ctx);
@@ -534,9 +529,8 @@ fn preflight_keys(app: &mut LocalRasterApp, ctx: &egui::Context) -> bool {
     if app.ui.canvas_tool_menu.as_ref().is_some_and(|m| m.text || m.crop.is_some()) {
         return false;
     }
-    // And any other menu opened with the mouse: it takes no focus, so its plain keys would act on the document behind it
-    // (Delete, a tool's letter, a digit). A command runs, as with the menus of the menu bar.
-    if menu_open(app, ctx) && !ctx.input(|i| i.modifiers.command || i.modifiers.ctrl) {
+    // And any other menu opened with the mouse: it takes no focus, so its plain keys would act on the document behind it.
+    if crate::app_menus::keeps_the_keys(app, ctx) {
         return false;
     }
     let symmetry_editing = app.ui.symmetry_transform.is_some();
@@ -866,7 +860,7 @@ fn handle_escape_and_view_keys(app: &mut LocalRasterApp, ctx: &egui::Context) {
         || app.smart_svg.modal_open()
         || app.distort.gallery.is_some()
         || ctx.any_popup_open()
-        || ctx.data(|d| d.get_temp::<(egui::Id, egui::Rect)>(egui::Id::unique("tool-flyout")).is_some());
+        || crate::app_menus::tool_flyout_open(ctx);
     // Both full screen modes (with and without the menu bar) return to Standard, as in Photoshop
     // (#4116), through the menu command so the window and the Screen Mode check follow.
     if !esc_taken && app.ui.view.screen_mode != "standard" && pressed(Key::Escape) {

@@ -4,7 +4,10 @@ use egui::{Context, Id, Rect};
 
 pub(crate) fn mark_open(ctx: &Context, menu: Id) {
     let frame = ctx.cumulative_frame_nr();
-    ctx.data_mut(|d| d.insert_temp(menu.with("opening-frame"), frame));
+    ctx.data_mut(|d| {
+        d.insert_temp(menu.with("opening-frame"), frame);
+        d.remove::<Option<localraster_doc::DocId>>(crate::app_menus::of_document_id(menu));
+    });
 }
 
 pub(crate) fn outside_pressed(ctx: &Context, menu: Id, rect: Rect) -> bool {
