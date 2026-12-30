@@ -153,6 +153,7 @@ fn gpu_display_shadows_match_independent_icc_reference_at_all_depths() {
     // Verify the synthetic fixture was encoded as intended; no production evaluator is the oracle.
     let parsed = Profile::parse(&source).expect("source fixture");
     assert_eq!(parsed.matrix, Some(SOURCE_MATRIX.map(|row| row.map(fixed))));
+    gpu_canvas::composite_on_any_adapter(&rs);
     let renderer = egui_kittest::wgpu::WgpuTestRenderer::from_render_state(rs);
     let mut harness =
         egui_kittest::Harness::builder().with_size(egui::vec2(1000.0, 700.0)).with_pixels_per_point(1.0).with_max_steps(64).renderer(renderer).build_eframe(
@@ -241,6 +242,7 @@ fn compare_display_paths_24mp() {
     gpu.set_display_lut(1, 1, 33, Some(&lut));
     gpu.set_display_matrix_shaper(1, 2, &shaper);
     assert!(gpu.has(1, SIZE), "24 MP texture uploaded");
+    gpu_canvas::composite_on_any_adapter(&rs);
     let renderer = egui_kittest::wgpu::WgpuTestRenderer::from_render_state(rs);
     let params = ViewParams {
         doc: 1,

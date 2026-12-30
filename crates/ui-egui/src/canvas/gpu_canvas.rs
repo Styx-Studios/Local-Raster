@@ -200,6 +200,16 @@ fn no_compositor_on(backend: wgpu::Backend, vendor: u32) -> Option<&'static str>
     }
 }
 
+/// [`composite_on_any_adapter`] was called.
+struct AnyAdapter;
+
+/// For the tests of what the app does with the compositor: uses it on `rs` even where [`no_compositor_on`] leaves the
+/// documents to the CPU, so that they test the same on any computer.
+#[doc(hidden)]
+pub fn composite_on_any_adapter(rs: &RenderState) {
+    rs.renderer.write().callback_resources.insert(AnyAdapter);
+}
+
 /// Can `adapter` use `Rgba16Float` as a sampled, filtered, render-target and copy texture?
 /// (Core WebGPU guarantees it; WebGL2 needs `EXT_color_buffer_float`, and some drivers lack it.)
 pub fn supports_f16_canvas(adapter: &wgpu::Adapter) -> bool {
@@ -504,6 +514,9 @@ impl GpuCanvas {
     fn keeps_the_cpu_compositor(&self) -> Option<&'static str> {
         if localraster_engine::legacy_env::var_os("LOCALRASTER_CPU_COMPOSE").is_some() {
             return Some("disabled by LOCALRASTER_CPU_COMPOSE");
+        }
+        if self.rs.renderer.read().callback_resources.contains::<AnyAdapter>() {
+            return None;
         }
         let info = self.adapter_info();
         no_compositor_on(info.backend, info.vendor)

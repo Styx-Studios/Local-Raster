@@ -4,7 +4,10 @@ use serde_json::json;
 
 fn render_state() -> Option<eframe::egui_wgpu::RenderState> {
     match std::panic::catch_unwind(|| egui_kittest::wgpu::create_render_state(crate::gpu_canvas::wgpu_setup(), Default::default())) {
-        Ok(rs) => Some(rs),
+        Ok(rs) => {
+            crate::gpu_canvas::composite_on_any_adapter(&rs);
+            Some(rs)
+        }
         Err(error) => {
             if std::env::var_os("LOCALRASTER_REQUIRE_GPU_TESTS").is_some() {
                 std::panic::resume_unwind(error);

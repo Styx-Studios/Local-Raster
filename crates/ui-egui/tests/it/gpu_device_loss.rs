@@ -16,8 +16,9 @@ use localraster_testkit::gpu_lock;
 fn render_state() -> Option<RenderState> {
     let rs =
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| egui_kittest::wgpu::create_render_state(gpu_canvas::wgpu_setup(), Default::default()))).ok();
-    if rs.is_none() {
-        eprintln!("skipping: no GPU adapter");
+    match &rs {
+        Some(rs) => gpu_canvas::composite_on_any_adapter(rs),
+        None => eprintln!("skipping: no GPU adapter"),
     }
     rs
 }

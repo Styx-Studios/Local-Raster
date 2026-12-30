@@ -31,6 +31,7 @@ fn canvas() -> Option<(GpuCanvas, RenderState)> {
         eprintln!("skipping: adapter can't render/filter Rgba16Float");
         return None;
     }
+    gpu_canvas::composite_on_any_adapter(&rs);
     Some((GpuCanvas::new(&rs), rs))
 }
 
@@ -191,6 +192,7 @@ fn screen(doc: Document, setup: &[(&str, serde_json::Value)], name: &str) -> Opt
                 let mut app = LocalRasterApp::new(localraster_engine::Session::new(), Default::default());
                 if let Some(rs) = cc.wgpu_render_state.as_ref() {
                     ok2.store(gpu_canvas::supports_f16_canvas(&rs.adapter) && std::env::var("LOCALRASTER_CANVAS_F16").as_deref() != Ok("0"), Ordering::SeqCst);
+                    gpu_canvas::composite_on_any_adapter(rs);
                     app.set_wgpu(rs.clone());
                 }
                 app.session.open_document(doc, None);

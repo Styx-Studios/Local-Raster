@@ -125,9 +125,11 @@ struct Gpu {
     observer: GpuCanvas,
 }
 
-/// The app on a real device with background jobs, or `None` without a GPU adapter.
+/// The app on a real device with background jobs and the compositor, or `None` without a GPU adapter.
 fn gpu_app() -> Option<Gpu> {
-    gpu_app_on(crate::gpu_canvas::wgpu_setup())
+    let g = gpu_app_on(crate::gpu_canvas::wgpu_setup())?;
+    crate::gpu_canvas::composite_on_any_adapter(g.harness.state().gpu_render_state.as_ref()?);
+    Some(g)
 }
 
 fn gpu_app_on(setup: eframe::egui_wgpu::WgpuSetup) -> Option<Gpu> {
@@ -598,6 +600,20 @@ fn a_compositor_build_failure_shows_its_reason() {
     assert_eq!(render_path_of(&g), (Some("compositorBuild"), Some("CPU Rendering")));
     assert!(g.harness.query_by_label("CPU Rendering").is_some());
     assert!(g.harness.state().perf.gpu_fallback.as_deref().is_some_and(|f| f.contains("X3507")));
+}
+
+/// The app as it starts, without the compositor the other tests ask for.
+#[test]
+fn on_intel_with_d3d12_the_cpu_composites_and_the_status_bar_says_so() {
+    let _gpu = localraster_testkit::gpu_lock();
+    let Some(mut g) = gpu_app_on(crate::gpu_canvas::wgpu_setup()) else { return };
+    let info = g.observer.adapter_info();
+    let intel = info.vendor == 0x8086 && info.backend == eframe::wgpu::Backend::Dx12;
+    g.harness.state_mut().run("file.new", json!({"width": 400, "height": 300, "background": "#336699"})).expect("new");
+    g.harness.step();
+    settle(&mut g);
+    g.harness.run_steps(2);
+    assert_eq!(render_path_of(&g) == (Some("adapter"), Some("CPU Rendering")), intel || info.backend == eframe::wgpu::Backend::Gl);
 }
 
 /// OpenGL shows what the CPU composites, and doesn't compile the compositor. The window comes out as with the default backend,

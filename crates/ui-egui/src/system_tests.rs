@@ -143,10 +143,12 @@ const REACHES: [(&str, &[&str]); 51] = [
 const IN_ITS_TESTS_TOO: [&str; 3] = ["TcpStream", "TcpListener", "\"APPDATA\""];
 
 /// The programs that any file, test or not, may start (or other things called `Command`).
-const STARTS: [&str; 32] = [
+const STARTS: [&str; 33] = [
     "apps/localraster-cli/tests/it/cli.rs",
     "apps/localraster-cli/tests/it/mold.rs",
     "apps/localraster-cli/tests/it/orientation.rs",
+    // The test of a panic that ends the process runs itself again.
+    "apps/localraster/src/crash_guard_tests.rs",
     "apps/localraster/src/external_svg.rs",
     "apps/localraster/src/external_svg_portal.rs",
     "apps/localraster/src/linux_libs.rs",

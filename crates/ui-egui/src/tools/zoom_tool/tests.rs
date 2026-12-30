@@ -207,6 +207,7 @@ fn gpu_zoom_animation_reuses_the_document_composite() {
         eprintln!("skipping: no GPU adapter");
         return;
     };
+    crate::gpu_canvas::composite_on_any_adapter(&rs);
     let renderer = egui_kittest::wgpu::WgpuTestRenderer::from_render_state(rs);
     let mut h = Harness::builder().with_size(vec2(1000.0, 700.0)).with_pixels_per_point(1.0).renderer(renderer).build_eframe(|cc| {
         LocalRasterApp::setup_context(&cc.egui_ctx, crate::theme::ThemeKind::ALL[0]);
