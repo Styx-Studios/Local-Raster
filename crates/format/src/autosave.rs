@@ -80,16 +80,21 @@ impl Autosaver {
         let dir = recovery_dir.into();
         let key = sanitize(key);
         let (bundle, sidecar) = (dir.join(format!("{key}.pcraft")), dir.join(format!("{key}.json")));
-        let mut writer = PcraftWriter::new();
+        let mut kept = None;
         Self::with_writer(dir, key, move |job| {
             std::fs::create_dir_all(&bundle)?;
-            let stats = writer.save_dir(&job.snapshot, &bundle, &job.opts)?;
+            // Out of its place while it writes: what it knows of the bundle may be wrong after a panic, so the next copy
+            // starts with a new one.
+            let mut writer = kept.take().unwrap_or_else(PcraftWriter::new);
+            let stats = writer.save_dir(&job.snapshot, &bundle, &job.opts);
+            kept = Some(writer);
+            let stats = stats?;
             write_sidecar(&sidecar, &serde_json::to_vec_pretty(&job.info)?)?;
             Ok(stats)
         })
     }
 
-    /// `write` runs on the worker thread, once for each snapshot written.
+    /// `write` runs on the worker thread, once for each snapshot written, and again after it panicked.
     fn with_writer(dir: PathBuf, key: String, write: impl FnMut(&Job) -> Result<SaveStats> + Send + 'static) -> Self {
         let (tx, rx) = mpsc::channel::<()>();
         let waiting = Waiting::default();
@@ -160,6 +165,11 @@ impl Autosaver {
         remove_entry(&self.dir, &self.key)
     }
 
+    /// Whether nothing asked for from now on would be written: the thread never started, or ended.
+    fn stopped(&self) -> bool {
+        self.tx.is_none() || self.handle.as_ref().is_none_or(JoinHandle::is_finished)
+    }
+
     fn shutdown(&mut self) {
         self.tx.take();
         if let Some(h) = self.handle.take() {
@@ -185,20 +195,16 @@ fn worker(
         let job = waiting.lock().unwrap_or_else(PoisonError::into_inner).take();
         // A newer request replaced this one, and was written already.
         let Some(job) = job else { continue };
-        // A panic in the writer is a failed write, or whoever waits for the outcome would wait for nothing. What the writer
-        // knows of the bundle may be wrong by then, so this worker writes no more; the copy on the disk is the one before,
-        // whose manifest is replaced last.
+        // A panic in the writer is a failed write, or whoever waits for the outcome would wait for nothing. The copy on the
+        // disk is the one before, whose manifest is replaced last. The worker goes on: one that ended here would refuse every
+        // later copy of the document, or take one that nobody writes.
         let written = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| write(&job)));
-        let broken = written.is_err();
         let r = written.unwrap_or_else(|_| Err(FormatError::Io(std::io::Error::other("internal error (logged)"))));
         if let Ok(mut results) = completed.lock() {
             results.push((job.info.revision, r.as_ref().map(|_| ()).map_err(ToString::to_string)));
         }
         if let Ok(mut g) = last.lock() {
             *g = Some(r);
-        }
-        if broken {
-            return;
         }
     }
 }
@@ -397,6 +403,11 @@ impl RecoveryStore {
     /// Queue a snapshot, reporting enqueue failures to the application.
     pub fn autosave_checked(&mut self, doc: &Arc<Document>, revision: u64, original_path: Option<String>) -> std::result::Result<(), String> {
         let id = doc.id.0;
+        // One that can't write would refuse every later copy of the document: a new one goes on with the same entry.
+        if let Some(stopped) = self.savers.get(&id).filter(|saver| saver.stopped()) {
+            self.adopted.entry(id).or_insert(stopped.key.clone());
+            self.savers.remove(&id);
+        }
         let saver = self.savers.entry(id).or_insert_with(|| {
             let key = self.adopted.get(&id).cloned().unwrap_or_else(|| format!("doc-{}-{id}", self.session));
             Autosaver::new(&self.dir, &key)
@@ -586,7 +597,7 @@ mod tests {
     }
 
     /// The outcome of a write whose writer panics is a failure, so nobody waits for it for good, and the copy from before
-    /// stays what is recovered, however far the new one got.
+    /// stays what is recovered, however far the new one got. What is asked for next is written, at once or later.
     #[test]
     fn a_writer_that_panics_is_a_failed_write_and_leaves_the_copy_from_before() {
         let dir = std::env::temp_dir().join(format!("pcraft-panic-{}", std::process::id()));
@@ -597,28 +608,55 @@ mod tests {
         let first = Autosaver::new(&dir, "kept");
         first.request(before.clone(), 1, None, SaveOptions::default());
         assert!(first.flush().is_some_and(|written| written.is_ok()));
-        let tiles = dir.join("kept.pcraft").join("tiles");
-        let saver = Autosaver::with_writer(dir.clone(), "kept".into(), move |_| {
-            // A tile of the new document is there already when the panic comes.
-            std::fs::write(tiles.join("half.zst"), b"half a tile")?;
-            panic!("the writer");
+        let bundle = dir.join("kept.pcraft");
+        let saver = Autosaver::with_writer(dir.clone(), "kept".into(), move |job| {
+            if job.info.revision == 2 {
+                // A tile of the new document is there already when the panic comes.
+                std::fs::write(bundle.join("tiles").join("half.zst"), b"half a tile")?;
+                panic!("the writer");
+            }
+            PcraftWriter::new().save_dir(&job.snapshot, &bundle, &job.opts)
         });
-        saver.request_checked(doc("After", localraster_color::Color::BLACK), 2, None, SaveOptions::default()).unwrap();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-        let mut done = Vec::new();
-        while done.is_empty() && std::time::Instant::now() < deadline {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            done = saver.take_completed();
-        }
-        let again = saver.request_checked(before.clone(), 3, None, SaveOptions::default());
+        let after = doc("After", localraster_color::Color::BLACK);
+        let outcome = |revision| {
+            saver.request_checked(after.clone(), revision, None, SaveOptions::default()).unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            loop {
+                let done = saver.take_completed();
+                if !done.is_empty() || std::time::Instant::now() >= deadline {
+                    return done;
+                }
+                std::thread::yield_now();
+            }
+        };
+        let copy = || list_recovery(&dir).iter().map(|entry| recover(entry).unwrap()).collect::<Vec<_>>();
+        let (failed, kept) = (outcome(2), copy());
+        let (written, new) = (outcome(3), copy());
         drop(saver);
-        let left = list_recovery(&dir);
-        let opened = left.first().map(recover);
         std::fs::remove_dir_all(&dir).ok();
-        assert!(matches!(done.as_slice(), [(2, Err(_))]), "{done:?}");
-        assert!(again.is_err(), "what the writer knows of the bundle may be wrong: it writes no more");
-        assert_eq!(left.len(), 1);
-        assert_eq!(opened.unwrap().unwrap(), *before);
+        assert!(matches!(failed.as_slice(), [(2, Err(_))]), "{failed:?}");
+        assert_eq!(kept, [(*before).clone()]);
+        assert!(matches!(written.as_slice(), [(3, Ok(()))]), "{written:?}");
+        assert_eq!(new, [(*after).clone()]);
+    }
+
+    /// A thread that is gone, or never started, does not refuse the document's copies for the rest of the session.
+    #[test]
+    fn a_worker_that_is_gone_is_replaced_on_the_same_entry() {
+        let dir = std::env::temp_dir().join(format!("pcraft-gone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut store = RecoveryStore::new(&dir);
+        let size = localraster_doc::Size { width: 4, height: 4 };
+        let doc = Arc::new(Document::new("Kept", size, localraster_color::ColorMode::Rgb, localraster_color::SampleType::U8));
+        store.autosave_checked(&doc, 1, None).unwrap();
+        store.savers.values_mut().for_each(Autosaver::shutdown);
+        let asked = store.autosave_checked(&doc, 2, None);
+        let written = store.flush();
+        let revisions: Vec<_> = list_recovery(&dir).iter().map(|entry| entry.info.revision).collect();
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(asked, Ok(()));
+        assert!(matches!(written.as_slice(), [(_, 2, Ok(()))]), "{written:?}");
+        assert_eq!(revisions, [2], "the same entry");
     }
 
     /// A recovery entry that could not be deleted is still known: asking again deletes it.
