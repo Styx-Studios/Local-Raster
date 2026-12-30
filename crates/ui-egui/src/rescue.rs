@@ -69,7 +69,12 @@ impl Kept {
 
     fn with<R>(&self, f: impl FnOnce(&mut LocalRasterApp) -> R) -> Option<R> {
         self.0.panicked.set(false);
-        self.0.app.try_borrow_mut().ok()?.as_mut().map(f)
+        self.0.deadline.set(None);
+        let Ok(mut app) = self.0.app.try_borrow_mut() else {
+            log::error!("the window called the app while it was running: the call was left out");
+            return None;
+        };
+        app.as_mut().map(f)
     }
 }
 
