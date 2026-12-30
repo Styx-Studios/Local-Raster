@@ -71,11 +71,10 @@ pub fn check_window(app: &mut LocalRasterApp, ctx: &egui::Context) {
     }
     ctx.graphics_mut(|g| *g = Default::default());
     let now = ctx.input(|i| i.time);
-    if !app.window_lost {
-        app.window_lost = true;
+    let first = !std::mem::replace(&mut app.window_lost, true);
+    if first {
         let reason = health.fault().map_or_else(|| "GPU device lost".to_string(), |f| f.to_string());
         log::error!("{reason}: the window can't be drawn any more; saving unsaved documents for recovery and closing");
-        log_device_memory(device);
     } else {
         match app.window_recovery_retry {
             // Saved, and the close is on its way.
@@ -87,7 +86,12 @@ pub fn check_window(app: &mut LocalRasterApp, ctx: &egui::Context) {
             Some(_) => {}
         }
     }
-    match save_for_recovery(app) {
+    let saved = save_for_recovery(app);
+    // After the copies: nothing that is only for the log comes before them.
+    if first && let Some((device, _)) = &app.window_device {
+        log_device_memory(device);
+    }
+    match saved {
         Ok(()) => {
             app.window_recovery_retry = None;
             app.allow_close = true;
