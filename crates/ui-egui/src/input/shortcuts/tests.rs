@@ -597,7 +597,7 @@ fn esc_closes_a_notice_before_it_deselects() {
     assert_eq!(after(&mut app, Some(button(true))), (vec![], true), "nor does it deselect under a drag");
     assert_eq!(after(&mut app, Some(button(false))), (vec![], false));
     // Only the × of a notice says not to show it again.
-    let dismissed = |app: &LocalRasterApp| app.session.prefs().dialogs.get("ui.test").is_some();
+    let dismissed = |app: &LocalRasterApp| app.session.prefs().dialogs.contains_key("ui.test");
     crate::notices::post(&mut app, "hint", Vec::new(), false, Some("ui.test"));
     assert_eq!(esc(&mut app).0.len(), 0);
     assert!(!dismissed(&app));
