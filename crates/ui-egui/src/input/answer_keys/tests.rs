@@ -321,3 +321,67 @@ fn a_held_enter_breaks_lines_in_the_field_of_a_question() {
     pass(vec![], false);
     assert_eq!(pass(enter(true), false), (3, 0), "with the focus gone it is nothing");
 }
+
+/// What is behind the thing that Esc closed: two notices and a selection, in full screen.
+fn behind(h: &App) -> (usize, bool, bool) {
+    let app = h.state();
+    (app.ui.notices.len(), app.ui.view.screen_mode != "standard", app.session.active().unwrap().doc.selection.is_some())
+}
+
+fn with_notices_and_a_selection() -> (App, Files) {
+    let (mut h, files) = harness(None);
+    let app = h.state_mut();
+    app.run("select.rect", json!({"x": 1, "y": 1, "width": 4, "height": 4})).unwrap();
+    app.ui.notices.clear();
+    for title in ["first", "second"] {
+        crate::notices::post(app, title, Vec::new(), false, None);
+    }
+    app.ui.view.screen_mode = "fullScreenWithMenuBar".into();
+    h.run_steps(2);
+    assert_eq!(behind(&h), (2, true, true));
+    (h, files)
+}
+
+#[test]
+fn a_held_esc_closes_one_thing() {
+    let (mut h, _files) = with_notices_and_a_selection();
+    for left in [(1, true, true), (0, true, true), (0, false, true), (0, false, false)] {
+        hold(&mut h, Key::Escape);
+        assert_eq!(behind(&h), left);
+        h.key_up(Key::Escape);
+        h.run_steps(1);
+    }
+}
+
+#[test]
+fn a_held_esc_that_closes_a_dialog_closes_nothing_behind_it() {
+    let (mut h, _files) = with_notices_and_a_selection();
+    let ctx = h.ctx.clone();
+    crate::menus::invoke(h.state_mut(), &ctx, "file.new", json!({})).unwrap();
+    h.run_steps(3);
+    assert!(!h.state().ui.dialogs.is_empty());
+    hold(&mut h, Key::Escape);
+    assert!(h.state().ui.dialogs.is_empty());
+    assert_eq!(behind(&h), (2, true, true));
+}
+
+/// egui forgets the keys that are down when the window loses the keyboard, so the first repeat after the file dialog arrives
+/// as a new press.
+#[test]
+fn the_esc_that_closed_a_file_dialog_closes_nothing_behind_it() {
+    let (mut h, files) = with_notices_and_a_selection();
+    let ctx = h.ctx.clone();
+    crate::menus::invoke(h.state_mut(), &ctx, "file.open", json!({})).unwrap();
+    h.event(Event::WindowFocused(false));
+    h.run_steps(2);
+    let reply = files.dialog.borrow_mut().take().expect("the file dialog");
+    reply.send(None);
+    h.event(Event::WindowFocused(true));
+    h.run_steps(1);
+    hold(&mut h, Key::Escape);
+    assert_eq!(behind(&h), (2, true, true));
+    h.key_up(Key::Escape);
+    h.key_press(Key::Escape);
+    h.run_steps(1);
+    assert_eq!(behind(&h), (1, true, true), "a new press is an answer");
+}

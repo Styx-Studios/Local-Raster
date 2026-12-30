@@ -10,6 +10,9 @@
 //! So a question takes a key only from the pass after the one that first showed it ([`asking`]), only when it goes down
 //! ([`pressed`], [`take`]), and never the one a file dialog left behind ([`begin_pass`]).
 //!
+//! Esc is the same the other way round: what it closes is gone at once, and its repeats went on to what was behind, a notice,
+//! full screen, the selection. One press closes one thing, so [`begin_pass`] takes every repeat of it out.
+//!
 //! Questions pile up too: "Save changes?" over a dialog, an error over that. Each is drawn by its own code and egui keeps
 //! no key from the ones behind, so [`asking`] tells each one whether it is the one on top.
 
@@ -17,50 +20,52 @@ use std::collections::HashMap;
 
 use egui::{Event, Key, Modifiers};
 
-/// How long after the window has the keyboard back a press of Enter can still be the one that closed a file dialog, when
-/// nothing said it went up. The system waits up to a second before the first repeat of a key.
+/// How long after the window has the keyboard back a press of Enter or Esc can still be the one that closed a file dialog,
+/// when nothing said it went up. The system waits up to a second before the first repeat of a key.
 ///
-/// An Enter that is really pressed in that time is lost, and has to be pressed again: nothing tells it from the repeat. That
+/// One that is really pressed in that time is lost, and has to be pressed again: nothing tells it from the repeat. That
 /// costs a second press; taking the repeat for one would answer, unread, whatever the file dialog left on the screen.
 const LEFT_DOWN: f64 = 1.2;
 
-/// An Enter that may still be down from a file dialog.
+/// An Enter or an Esc that may still be down from a file dialog, or from another window that those keys close.
 #[derive(Clone, Copy, Default)]
 struct FromDialog {
-    /// The window lost the keyboard with a file dialog open.
+    /// The window lost the keyboard with that window open.
     away: bool,
-    /// The last sign that the key is down: the keyboard coming back, then each press.
-    down_at: Option<f64>,
+    /// The last sign that each key is down, Enter and Esc: the keyboard coming back, then each press.
+    down_at: [Option<f64>; 2],
 }
 
-/// Start of a pass, before anything reads the keyboard. Takes out the Enter a file dialog left down and, unless somebody
-/// is `typing`, the repeats of a held one: they commit no tool and run no menu item.
-pub(crate) fn begin_pass(ctx: &egui::Context, file_dialog_open: bool, typing: bool) {
+/// Start of a pass, before anything reads the keyboard. Takes out the Enter or Esc that a file dialog, or another window that
+/// those keys close, left down (`window_open`: there is one), the repeats of a held Esc and, unless somebody is `typing`,
+/// the ones of a held Enter: they commit no tool and run no menu item.
+pub(crate) fn begin_pass(ctx: &egui::Context, window_open: bool, typing: bool) {
     let id = egui::Id::unique("answer-keys-from-dialog");
     let mut from = ctx.data(|d| d.get_temp::<FromDialog>(id)).unwrap_or_default();
     ctx.input_mut(|i| {
         let now = i.time;
         i.events.retain(|e| match e {
             Event::WindowFocused(false) => {
-                from.away = file_dialog_open;
+                from.away = window_open;
                 true
             }
             Event::WindowFocused(true) => {
-                from.down_at = from.away.then_some(now);
+                from.down_at = [from.away.then_some(now); 2];
                 from.away = false;
                 true
             }
-            Event::Key { key: Key::Enter, pressed: false, .. } => {
-                from.down_at = None;
-                true
-            }
-            Event::Key { key: Key::Enter, repeat, .. } => {
-                if from.down_at.is_some_and(|at| now - at < LEFT_DOWN) {
-                    from.down_at = Some(now);
+            Event::Key { key: key @ (Key::Enter | Key::Escape), pressed, repeat, .. } => {
+                let down_at = &mut from.down_at[usize::from(*key == Key::Escape)];
+                if !pressed {
+                    *down_at = None;
+                    return true;
+                }
+                if down_at.is_some_and(|at| now - at < LEFT_DOWN) {
+                    *down_at = Some(now);
                     return false;
                 }
-                from.down_at = None;
-                typing || !repeat
+                *down_at = None;
+                !repeat || (typing && *key == Key::Enter)
             }
             _ => true,
         });

@@ -53,7 +53,8 @@ impl LocalRasterApp {
         self.drain_captures(ctx);
         self.drain_control(ctx);
         let typing = ctx.text_edit_focused() || self.ui.text_edit.is_some();
-        crate::answer_keys::begin_pass(ctx, self.file_dialog_open(), typing);
+        let window_open = self.file_dialog_open() || self.camera_raw.is_some() || screen_picker::busy(ctx);
+        crate::answer_keys::begin_pass(ctx, window_open, typing);
         native_menu::run(self, ctx);
         view_cmds::leave_full_screen_without_document(self, ctx);
         crate::app_menus::begin_pass(self, ctx);

@@ -175,8 +175,9 @@ that is a `switch` ends in a `return` after it.
 - **A question** (a dialog, the unsaved changes, the options of a save) takes Enter, Space or a letter only from the frame
   after the one that first showed it, and only as the key goes down: the Enter that chose the command, or a held one, answers
   nothing. `answer_keys` is the one rule. A new question calls `asking` right before it is drawn and reads Enter through
-  `pressed` or `take`, never `key_pressed` or `consume_key`, which count the repeats. `begin_pass` also drops the Enter that a
-  system file dialog left down.
+  `pressed` or `take`, never `key_pressed` or `consume_key`, which count the repeats. `begin_pass` also drops the Enter or Esc
+  that a system file dialog left down.
+- **Esc closes one thing for each press**: `begin_pass` drops its repeats, so a held Esc doesn't go on to what was behind.
 - **Two questions at once**: only the one painted on top hears the keyboard, Esc and Tab included. `asking` answers with a
   `Turn`: a question reads its keys, and Esc through `should_close`, only on `Ours`, and calls `hush` first thing in its
   modal, so its focused button isn't pressed either. Drawing order doesn't tell who is on top: egui raises a modal when it
