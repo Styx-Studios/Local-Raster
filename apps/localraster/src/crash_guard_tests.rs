@@ -140,7 +140,7 @@ fn a_panic_that_cannot_unwind_leaves_a_copy() {
                 lost();
             });
         });
-        unreachable!("the process was to end");
+        panic!("the process was to end");
     }
     let name = concat!(module_path!(), "::a_panic_that_cannot_unwind_leaves_a_copy").split_once("::").unwrap().1;
     for how in ["destructor", "callback"] {
