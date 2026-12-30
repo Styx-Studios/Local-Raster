@@ -459,7 +459,7 @@ mod tests {
             (None, LARGE, None),
             (Some(CpuReason::CanvasTooLarge { bytes: 2, budget: 1 }), LARGE, None),
             (Some(CpuReason::CompositorBuild(driver.into())), SMALL, Some("graphics driver couldn't prepare")),
-            (Some(CpuReason::Adapter("with DirectX 12 on Intel graphics")), SMALL, Some("On this graphics card")),
+            (Some(CpuReason::Adapter("with DirectX 12")), SMALL, Some("On this graphics card")),
             (Some(CpuReason::Unsupported("Blend If on `Overlay`".into())), SMALL, Some("can't draw yet")),
             // The question of `gpu_status` says these.
             (Some(CpuReason::DeviceLost(driver.into())), SMALL, None),

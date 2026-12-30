@@ -2828,7 +2828,9 @@ fn transform_profile_visual_evidence() {
         let mut h = egui_kittest::Harness::builder().with_size(vec2(1200.0, 800.0)).with_max_steps(64).wgpu().build_eframe(move |cc| {
             LocalRasterApp::setup_context(&cc.egui_ctx, Default::default());
             let mut app = LocalRasterApp::new(localraster_engine::Session::new(), crate::Services::default());
-            app.set_wgpu(cc.wgpu_render_state.as_ref().unwrap().clone());
+            let rs = cc.wgpu_render_state.as_ref().unwrap();
+            crate::gpu_canvas::composite_on_any_adapter(rs);
+            app.set_wgpu(rs.clone());
             app.run("file.new", json!({"width": 400, "height": 300, "background": "transparent"})).unwrap();
             app.run("layer.new.layer", json!({})).unwrap();
             app.session

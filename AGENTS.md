@@ -110,10 +110,11 @@ result with the GPU. Compiling one after the other took an Intel UHD 630 3.6 to 
 strokes of layer effects came out wrong. By hand, with an OpenGL driver: `what_the_compositor_does_on_opengl` (`crates/gpu`)
 measures both again, and `a_document_on_opengl_looks_as_on_the_default_backend` (`crates/ui-egui`) compares the pictures.
 
-Nor does it on Intel under D3D12, though the compositor compiles there: 3 of the 77 documents, once painted on, differ from the
-CPU in 1 to 3 pixels, and compiling still stops the window for 7 to 9 seconds. The same pixels differ on WARP, so the difference
-is the compositor's and not the driver's, and other computers should show it too. By hand: `what_strokes_do_to_layer_effects`
-(`crates/gpu/tests/it/published.rs`).
+Nor does it on D3D12, whatever the graphics card, though the compositor compiles there: 3 of the 77 documents, once painted on,
+differ from the CPU in 1 to 3 pixels, and compiling stops the window for 7 to 9 seconds on an Intel UHD 630. The same pixels
+differ on WARP, so the difference is the compositor's and not the driver's. By hand: `what_strokes_do_to_layer_effects`
+(`crates/gpu/tests/it/published.rs`). A test of the compositor in the app calls `composite_on_any_adapter` before `set_wgpu`,
+or on D3D12 it tests the CPU.
 
 ## Shaders and FXC
 A program built with debug assertions asks FXC not to optimize, and the published app does not, so a shader can pass every test

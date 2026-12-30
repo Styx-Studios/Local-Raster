@@ -604,16 +604,16 @@ fn a_compositor_build_failure_shows_its_reason() {
 
 /// The app as it starts, without the compositor the other tests ask for.
 #[test]
-fn on_intel_with_d3d12_the_cpu_composites_and_the_status_bar_says_so() {
+fn on_d3d12_the_cpu_composites_and_the_status_bar_says_so() {
     let _gpu = localraster_testkit::gpu_lock();
     let Some(mut g) = gpu_app_on(crate::gpu_canvas::wgpu_setup()) else { return };
-    let info = g.observer.adapter_info();
-    let intel = info.vendor == 0x8086 && info.backend == eframe::wgpu::Backend::Dx12;
+    let backend = g.observer.adapter_info().backend;
+    let on_the_cpu = matches!(backend, eframe::wgpu::Backend::Dx12 | eframe::wgpu::Backend::Gl);
     g.harness.state_mut().run("file.new", json!({"width": 400, "height": 300, "background": "#336699"})).expect("new");
     g.harness.step();
     settle(&mut g);
     g.harness.run_steps(2);
-    assert_eq!(render_path_of(&g) == (Some("adapter"), Some("CPU Rendering")), intel || info.backend == eframe::wgpu::Backend::Gl);
+    assert_eq!(render_path_of(&g) == (Some("adapter"), Some("CPU Rendering")), on_the_cpu, "{backend:?}");
 }
 
 /// OpenGL shows what the CPU composites, and doesn't compile the compositor. The window comes out as with the default backend,

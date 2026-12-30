@@ -250,6 +250,7 @@ fn a_lost_window_device_saves_unsaved_work_for_recovery_and_closes() {
             let mut app = LocalRasterApp::new(localraster_engine::Session::new(), services);
             if let Some(rs) = cc.wgpu_render_state.as_ref() {
                 *window.lock().unwrap() = Some(rs.clone());
+                gpu_canvas::composite_on_any_adapter(rs);
                 app.set_wgpu(rs.clone());
             }
             app.run("file.new", json!({"width": 320, "height": 240})).unwrap();
@@ -323,6 +324,7 @@ fn a_lost_window_device_closes_only_once_unsaved_work_is_saved() {
             };
             let mut app = LocalRasterApp::new(localraster_engine::Session::new(), services);
             if let Some(rs) = cc.wgpu_render_state.as_ref() {
+                gpu_canvas::composite_on_any_adapter(rs);
                 app.set_wgpu(rs.clone());
             }
             app.run("file.new", json!({"width": 320, "height": 240})).unwrap();
@@ -400,6 +402,7 @@ fn a_device_lost_after_the_frame_looked_at_it_leaves_a_copy() {
             let mut app = LocalRasterApp::new(localraster_engine::Session::new(), services);
             if let Some(rs) = cc.wgpu_render_state.as_ref() {
                 device = Some(rs.clone());
+                gpu_canvas::composite_on_any_adapter(rs);
                 app.set_wgpu(rs.clone());
             }
             app.run("file.new", json!({"width": 320, "height": 240})).unwrap();

@@ -429,6 +429,7 @@ mod tests {
             return;
         };
         let mut app = LocalRasterApp::new(localraster_engine::Session::new(), Default::default());
+        crate::gpu_canvas::composite_on_any_adapter(&rs);
         app.set_wgpu(rs);
         app.run("file.new", json!({"width": 64, "height": 48})).unwrap();
         let ctx = egui::Context::default();
@@ -451,6 +452,7 @@ mod tests {
         // A validation error is not retried by itself.
         let rs = egui_kittest::wgpu::create_render_state(crate::gpu_canvas::wgpu_setup(), Default::default());
         let mut app = LocalRasterApp::new(localraster_engine::Session::new(), Default::default());
+        crate::gpu_canvas::composite_on_any_adapter(&rs);
         app.set_wgpu(rs);
         app.run("file.new", json!({"width": 64, "height": 48})).unwrap();
         app.gpu_health().unwrap().mark(localraster_gpu::Fault::Error("Validation Error".into()));
@@ -471,6 +473,7 @@ mod tests {
         };
         let services = crate::Services { save_prefs: Some(Box::new(|_| Ok(()))), ..Default::default() };
         let mut app = LocalRasterApp::new(localraster_engine::Session::new(), services);
+        crate::gpu_canvas::composite_on_any_adapter(&rs);
         app.set_wgpu(rs);
         app.run("file.new", json!({"width": 64, "height": 48})).unwrap();
         let ctx = egui::Context::default();

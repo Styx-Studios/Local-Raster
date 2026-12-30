@@ -32,12 +32,9 @@ fn a_gpu_measurement_stands_until_replaced_and_a_cpu_refresh_clears_it() {
 
 /// OpenGL on any adapter, and D3D12 on Intel's, are where nothing is drawn with the compositor.
 #[test]
-fn only_opengl_and_intel_on_d3d12_leave_the_documents_to_the_cpu() {
+fn opengl_and_d3d12_leave_the_documents_to_the_cpu() {
     use wgpu::Backend::{Dx12, Gl, Metal, Vulkan};
-    let (intel, nvidia, warp) = (0x8086, 0x10de, 0x1414);
-    let on_the_cpu = |vendor| [Gl, Dx12, Vulkan, Metal].map(|backend| no_compositor_on(backend, vendor).is_some());
-    assert_eq!(on_the_cpu(intel), [true, true, false, false]);
-    assert_eq!([nvidia, warp].map(on_the_cpu), [[true, false, false, false]; 2]);
+    assert_eq!([Gl, Dx12, Vulkan, Metal].map(|backend| no_compositor_on(backend).is_some()), [true, true, false, false]);
 }
 
 #[test]

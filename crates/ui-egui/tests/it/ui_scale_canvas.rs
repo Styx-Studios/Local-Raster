@@ -21,6 +21,7 @@ fn harness(gpu: bool) -> Option<Harness> {
             LocalRasterApp::setup_context(&cc.egui_ctx, Default::default());
             let mut app = LocalRasterApp::new(localraster_engine::Session::new(), Default::default());
             if let Some(rs) = cc.wgpu_render_state.as_ref().filter(|_| gpu) {
+                localraster_ui_egui::gpu_canvas::composite_on_any_adapter(rs);
                 app.set_wgpu(rs.clone());
             }
             app

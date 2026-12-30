@@ -19,6 +19,7 @@ fn harness() -> Option<Harness> {
             let mut app = LocalRasterApp::new(localraster_engine::Session::new(), Default::default());
             app.session.prefs.edit(|p| p.interface.language = "en".into());
             if let Some(rs) = cc.wgpu_render_state.as_ref() {
+                localraster_ui_egui::gpu_canvas::composite_on_any_adapter(rs);
                 app.set_wgpu(rs.clone());
             }
             app

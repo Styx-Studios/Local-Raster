@@ -840,6 +840,7 @@ fn gpu_display_luts_are_per_display() {
         return;
     };
     let mut app = app_on_two_displays();
+    crate::gpu_canvas::composite_on_any_adapter(&rs);
     app.set_wgpu(rs);
     let doc = app.session.documents()[0].doc.clone();
     let key = doc.id.0;

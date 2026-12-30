@@ -188,14 +188,14 @@ pub fn separate_mip_targets(backend: wgpu::Backend, vendor: u32, setting: Option
 /// screen on an Intel UHD 630, and there it drew some strokes of layer effects wrong. `what_the_compositor_does_on_opengl` in
 /// `localraster-gpu` measures both.
 ///
-/// On Intel under D3D12 the pipelines compile (`published.rs` in `localraster-gpu`), but it takes 7 to 9 seconds with nothing
-/// on the screen, and 3 of 77 documents then differ from the CPU in 1 to 3 pixels once painted on:
-/// `what_strokes_do_to_layer_effects`, by hand.
-fn no_compositor_on(backend: wgpu::Backend, vendor: u32) -> Option<&'static str> {
-    const INTEL: u32 = 0x8086;
+/// On D3D12 the pipelines compile (`published.rs` in `localraster-gpu`), but on an Intel UHD 630 it takes 7 to 9 seconds with
+/// nothing on the screen, and 3 of 77 documents then differ from the CPU in 1 to 3 pixels once painted on:
+/// `what_strokes_do_to_layer_effects`, by hand. WARP draws the same pixels wrong, so the difference is not Intel's, and a
+/// laptop with an NVIDIA card beside the Intel one runs the app on the NVIDIA one: every vendor is left out until it is gone.
+fn no_compositor_on(backend: wgpu::Backend) -> Option<&'static str> {
     match backend {
         wgpu::Backend::Gl => Some("with OpenGL, documents are composited on the CPU"),
-        wgpu::Backend::Dx12 if vendor == INTEL => Some("with DirectX 12 on Intel graphics, documents are composited on the CPU"),
+        wgpu::Backend::Dx12 => Some("with DirectX 12, documents are composited on the CPU"),
         _ => None,
     }
 }
@@ -518,8 +518,7 @@ impl GpuCanvas {
         if self.rs.renderer.read().callback_resources.contains::<AnyAdapter>() {
             return None;
         }
-        let info = self.adapter_info();
-        no_compositor_on(info.backend, info.vendor)
+        no_compositor_on(self.adapter_info().backend)
     }
 
     /// Whether [`GpuCanvas::composite`] would draw `doc` with the wgpu compositor (rather than

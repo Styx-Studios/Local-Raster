@@ -36,7 +36,7 @@ fn shaders_compiled_as_in_a_release_build_draw_as_the_cpu() {
 }
 
 /// Paints three times on each of those documents, and prints which come out unlike on the CPU: why the app composites on the
-/// CPU on Intel under D3D12 (`no_compositor_on` in `ui-egui`). On an Intel UHD 630, and on WARP, with the shaders optimized
+/// CPU on D3D12 (`no_compositor_on` in `ui-egui`). On an Intel UHD 630, and on WARP, with the shaders optimized
 /// or not and with nothing cached: one pixel of "outer glow dissolve" (up to 82.62/255), one of "drop shadow dissolve"
 /// (5.02/255) and three of "bevel inner chisel hard" (2.02/255).
 #[test]

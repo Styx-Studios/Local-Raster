@@ -41,6 +41,7 @@ fn saved_path_drag_visual_fixture() {
         let mut app = LocalRasterApp::new(localraster_engine::Session::new(), crate::Services::default());
         app.session.edit_prefs(|p| p.interface.language = "en".into());
         if let Some(rs) = cc.wgpu_render_state.as_ref() {
+            crate::gpu_canvas::composite_on_any_adapter(rs);
             app.set_wgpu(rs.clone());
         }
         app.run("file.new", json!({"name": "Saved path targeting", "width": 400, "height": 260, "background": "white"})).unwrap();
