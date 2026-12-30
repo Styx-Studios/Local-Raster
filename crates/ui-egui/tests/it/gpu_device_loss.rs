@@ -360,3 +360,73 @@ fn a_lost_window_device_closes_only_once_unsaved_work_is_saved() {
     assert_eq!(tries(), 3, "saved once, not again");
     assert_eq!(h.state().session.documents().len(), 1, "the document stays until the app closes");
 }
+
+/// What eframe owns in place of the app, for the harness.
+struct Owned(Box<dyn eframe::App>);
+
+impl eframe::App for Owned {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.0.logic(ctx, frame);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.0.ui(ui, frame);
+    }
+}
+
+/// The device is lost after the frame looked at it and before the frame is on the screen: the window's renderer panics on
+/// it, and eframe loses the app as the panic unwinds. The document still gets its recovery copy, which opens.
+#[test]
+fn a_device_lost_after_the_frame_looked_at_it_leaves_a_copy() {
+    let _gpu = gpu_lock();
+    let dir = crate::test_temp::temp_dir().join("recovery");
+    let store = std::rc::Rc::new(std::cell::RefCell::new(localraster_format::RecoveryStore::new(&dir)));
+    let (queue, results) = (store.clone(), store);
+    let services = localraster_ui_egui::Services {
+        autosave: Some(Box::new(move |doc: &std::sync::Arc<Document>, revision: u64, path: Option<&str>| {
+            queue.borrow_mut().autosave_checked(doc, revision, path.map(str::to_string))
+        })),
+        autosave_results: Some(Box::new(move || results.borrow_mut().take_completed())),
+        ..Default::default()
+    };
+    let kept = localraster_ui_egui::rescue::Kept::default();
+    let window = kept.clone();
+    let mut device = None;
+    let mut doc = None;
+    let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        egui_kittest::Harness::builder().with_size(egui::vec2(1000.0, 700.0)).with_max_steps(16).wgpu().build_eframe(|cc| {
+            LocalRasterApp::setup_context(&cc.egui_ctx, Default::default());
+            let mut app = LocalRasterApp::new(localraster_engine::Session::new(), services);
+            if let Some(rs) = cc.wgpu_render_state.as_ref() {
+                device = Some(rs.clone());
+                app.set_wgpu(rs.clone());
+            }
+            app.run("file.new", json!({"width": 320, "height": 240})).unwrap();
+            app.run("layer.new.layer", json!({})).unwrap();
+            doc = app.session.active().map(|d| d.doc.clone());
+            Owned(window.hold(app))
+        })
+    }));
+    let Ok(mut harness) = built else {
+        eprintln!("skipping: no GPU adapter");
+        return;
+    };
+    harness.run_steps(4);
+    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let rs = device.expect("the harness renders with wgpu");
+        let output = harness.output();
+        let jobs = harness.ctx.tessellate(output.shapes.clone(), output.pixels_per_point);
+        let screen = eframe::egui_wgpu::ScreenDescriptor { size_in_pixels: [1000, 700], pixels_per_point: output.pixels_per_point };
+        rs.device.destroy();
+        let mut encoder = rs.device.create_command_encoder(&Default::default());
+        let commands = rs.renderer.write().update_buffers(&rs.device, &rs.queue, &mut encoder, &jobs, &screen);
+        rs.queue.submit(commands.into_iter().chain([encoder.finish()]));
+        drop(harness);
+    }));
+    assert!(ended.is_err(), "egui-wgpu draws on a lost device now: the test needs another way to panic");
+    assert!(localraster_format::list_recovery(&dir).is_empty(), "nothing wrote the copy before");
+    assert_eq!(kept.rescue(std::time::Duration::from_secs(60)), Some(0));
+    let copies = localraster_format::list_recovery(&dir);
+    assert_eq!(copies.len(), 1);
+    assert_eq!(localraster_format::recover(&copies[0]).expect("the copy opens"), *doc.expect("a document"));
+}

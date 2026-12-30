@@ -405,9 +405,15 @@ struct Held<'a> {
     keep_marker: bool,
 }
 
-/// The window as [`run`] opens it: `run_native`, with everything it takes.
-fn opening<'app>(name: &'app str, options: eframe::NativeOptions, create: eframe::AppCreator<'app>) -> impl FnOnce() -> eframe::Result + 'app {
-    move || eframe::run_native(name, options, create)
+/// The window as [`run`] opens it: `run_native`, with everything it takes. The app that `create` puts in `kept` outlives a
+/// panic, which goes on once the documents have their recovery copies.
+fn opening<'app>(
+    name: &'app str,
+    options: eframe::NativeOptions,
+    kept: localraster_ui_egui::rescue::Kept,
+    create: eframe::AppCreator<'app>,
+) -> impl FnOnce() -> eframe::Result + 'app {
+    move || crash_guard::rescued(&kept, || eframe::run_native(name, options, create))
 }
 
 /// [`opening`], or its failure without a window when the refused OpenGL was all there was to draw one with. The error is the
@@ -680,9 +686,11 @@ fn main() -> eframe::Result {
     let app_created = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let created_in_callback = app_created.clone();
     let started_sentinel = sentinel.clone();
+    let kept = localraster_ui_egui::rescue::Kept::default();
     let open = opening(
         "Local Raster",
         options,
+        kept.clone(),
         Box::new(move |cc| {
             created_in_callback.store(true, std::sync::atomic::Ordering::Relaxed);
             let automation = control.as_ref().map(|(_, _, workspace)| workspace.clone());
@@ -871,7 +879,7 @@ fn main() -> eframe::Result {
             if let Some(w) = &app_dirs::current().warning {
                 localraster_ui_egui::notices::post(&mut app, "Portable mode is off", vec![w.clone()], false, None);
             }
-            Ok(Box::new(app))
+            Ok(kept.hold(app))
         }),
     );
     let open = opening_unless(opengl_refused, open);

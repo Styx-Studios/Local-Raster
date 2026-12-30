@@ -75,6 +75,7 @@ pub fn check_window(app: &mut LocalRasterApp, ctx: &egui::Context) {
         app.window_lost = true;
         let reason = health.fault().map_or_else(|| "GPU device lost".to_string(), |f| f.to_string());
         log::error!("{reason}: the window can't be drawn any more; saving unsaved documents for recovery and closing");
+        log_device_memory(device);
     } else {
         match app.window_recovery_retry {
             // Saved, and the close is on its way.
@@ -97,6 +98,30 @@ pub fn check_window(app: &mut LocalRasterApp, ctx: &egui::Context) {
             app.window_recovery_retry = Some(now + RECOVERY_RETRY_SECS);
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(RECOVERY_RETRY_SECS));
         }
+    }
+}
+
+/// Logs what the app holds in `device`'s memory: a loss does not say whether memory ran out.
+fn log_device_memory(device: &eframe::wgpu::Device) {
+    let mb = |bytes: u64| bytes >> 20;
+    match device.generate_allocator_report() {
+        Some(held) => {
+            log::error!(
+                "graphics memory held: {} MB in {} allocations, {} MB reserved",
+                mb(held.total_allocated_bytes),
+                held.allocations.len(),
+                mb(held.total_reserved_bytes)
+            );
+        }
+        None => log::error!("graphics memory held: this backend doesn't tell"),
+    }
+}
+
+/// The device after a panic that ended the window: it may come from a loss nobody was told about.
+pub(crate) fn log_after_panic(app: &LocalRasterApp) {
+    if let Some((device, health)) = &app.window_device {
+        log::error!("graphics device after the panic: {}", health.fault().map_or_else(|| "no fault recorded".to_string(), |fault| fault.to_string()));
+        log_device_memory(device);
     }
 }
 

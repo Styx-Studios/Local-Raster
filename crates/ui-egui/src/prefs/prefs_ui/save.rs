@@ -300,6 +300,14 @@ pub(crate) fn wait_for_recovery_copies(app: &mut LocalRasterApp, deadline: std::
     }
 }
 
+/// Queues what [`queue_recovery_copies`] does and waits for it until `deadline`; how many changed documents still have no copy
+/// of their last change on the disk, because it was refused or is not done.
+pub(crate) fn write_recovery_copies(app: &mut LocalRasterApp, deadline: std::time::Instant) -> usize {
+    queue_recovery_copies(app);
+    wait_for_recovery_copies(app, deadline);
+    app.session.documents().iter().filter(|d| d.is_dirty() && app.prefs_rt.autosaved.get(&d.doc.id) != Some(&d.revision)).count()
+}
+
 /// Saved or closed documents drop their recovery data. One that could not be deleted would come back on the next start as
 /// unsaved work, so it is tried again. Deleting waits for a copy still being written: without `wait`, that one stays.
 fn discard_stale_copies(app: &mut LocalRasterApp, now: f64, wait: bool) {

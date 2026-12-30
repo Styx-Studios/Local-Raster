@@ -150,6 +150,11 @@ measures both again, and `a_document_on_opengl_looks_as_on_the_default_backend` 
 - **Recovery copies** of a document wait one at a time: a newer one takes the place of the one waiting, so a disk that does not
   answer holds two snapshots at most. One that can't be deleted after its document was saved or closed is tried again every 30
   seconds, in each phase of the end of the session and when the app ends.
+- **A panic on the window's thread** writes the same copies (`apps/localraster/src/crash_guard.rs`), whatever it comes from: wgpu
+  panics when the device is lost between the check of each frame and its presentation. eframe never owns the app, only a
+  `Shell` that passes its calls on (`rescue.rs`), so the app is still there after the panic. `run_native` goes inside
+  `crash_guard::rescued`, and a new method of eframe's `App` goes in `Shell` (a test compares the two). What that does not
+  cover is in the head of `crash_guard.rs`.
 - **Still lost:** at the end of the session, whatever is not in the document
   yet (an open dialog, a transform, a crop, a path, a lasso or waiting Remove strokes) and a copy that Windows does not
   give time to finish (the document's previous copy stays). With an update, the undo history, an action still being

@@ -185,12 +185,20 @@ fn worker(
         let job = waiting.lock().unwrap_or_else(PoisonError::into_inner).take();
         // A newer request replaced this one, and was written already.
         let Some(job) = job else { continue };
-        let r = write(&job);
+        // A panic in the writer is a failed write, or whoever waits for the outcome would wait for nothing. What the writer
+        // knows of the bundle may be wrong by then, so this worker writes no more; the copy on the disk is the one before,
+        // whose manifest is replaced last.
+        let written = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| write(&job)));
+        let broken = written.is_err();
+        let r = written.unwrap_or_else(|_| Err(FormatError::Io(std::io::Error::other("internal error (logged)"))));
         if let Ok(mut results) = completed.lock() {
             results.push((job.info.revision, r.as_ref().map(|_| ()).map_err(ToString::to_string)));
         }
         if let Ok(mut g) = last.lock() {
             *g = Some(r);
+        }
+        if broken {
+            return;
         }
     }
 }
@@ -575,6 +583,42 @@ mod tests {
         assert_eq!(held, [1, 0, 0, 1], "the one being written and the newest");
         assert!(saver.flush().is_some_and(|last| last.is_err()));
         assert_eq!(start.try_iter().collect::<Vec<_>>(), [3], "the newest is written once the disk answers");
+    }
+
+    /// The outcome of a write whose writer panics is a failure, so nobody waits for it for good, and the copy from before
+    /// stays what is recovered, however far the new one got.
+    #[test]
+    fn a_writer_that_panics_is_a_failed_write_and_leaves_the_copy_from_before() {
+        let dir = std::env::temp_dir().join(format!("pcraft-panic-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let size = localraster_doc::Size { width: 300, height: 300 };
+        let doc = |name, color| Arc::new(Document::with_background(name, size, localraster_color::ColorMode::Rgb, localraster_color::SampleType::U8, color));
+        let before = doc("Before", localraster_color::Color::WHITE);
+        let first = Autosaver::new(&dir, "kept");
+        first.request(before.clone(), 1, None, SaveOptions::default());
+        assert!(first.flush().is_some_and(|written| written.is_ok()));
+        let tiles = dir.join("kept.pcraft").join("tiles");
+        let saver = Autosaver::with_writer(dir.clone(), "kept".into(), move |_| {
+            // A tile of the new document is there already when the panic comes.
+            std::fs::write(tiles.join("half.zst"), b"half a tile")?;
+            panic!("the writer");
+        });
+        saver.request_checked(doc("After", localraster_color::Color::BLACK), 2, None, SaveOptions::default()).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let mut done = Vec::new();
+        while done.is_empty() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            done = saver.take_completed();
+        }
+        let again = saver.request_checked(before.clone(), 3, None, SaveOptions::default());
+        drop(saver);
+        let left = list_recovery(&dir);
+        let opened = left.first().map(recover);
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(matches!(done.as_slice(), [(2, Err(_))]), "{done:?}");
+        assert!(again.is_err(), "what the writer knows of the bundle may be wrong: it writes no more");
+        assert_eq!(left.len(), 1);
+        assert_eq!(opened.unwrap().unwrap(), *before);
     }
 
     /// A recovery entry that could not be deleted is still known: asking again deletes it.

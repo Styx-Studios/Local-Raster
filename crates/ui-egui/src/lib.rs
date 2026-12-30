@@ -47,6 +47,7 @@ pub mod panels;
 pub mod preset_files_ui;
 pub mod proxy;
 pub mod render_path;
+pub mod rescue;
 pub mod screenshot;
 pub mod shell;
 pub mod state;
