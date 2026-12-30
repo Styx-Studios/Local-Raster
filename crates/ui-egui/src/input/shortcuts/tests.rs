@@ -572,14 +572,16 @@ fn no_duplicate_shortcuts() {
 fn esc_closes_a_notice_before_it_deselects() {
     let mut app = LocalRasterApp::new(localraster_engine::Session::new(), Default::default());
     let ctx = egui::Context::default();
-    let esc = |app: &mut LocalRasterApp| {
+    let button = |pressed| egui::Event::PointerButton { pos: egui::pos2(5.0, 5.0), button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    let after = |app: &mut LocalRasterApp, before: Option<egui::Event>| {
         let key = |pressed| egui::Event::Key { key: Key::Escape, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
-        ctx.begin_pass(egui::RawInput { events: vec![key(true), key(false)], ..Default::default() });
+        ctx.begin_pass(egui::RawInput { events: before.into_iter().chain([key(true), key(false)]).collect(), ..Default::default() });
         handle(app, &ctx);
         ctx.end_pass().textures_delta.clear();
         let titles: Vec<_> = app.ui.notices.iter().map(|notice| notice.title.clone()).collect();
         (titles, app.session.active().unwrap().doc.selection.is_some())
     };
+    let esc = |app: &mut LocalRasterApp| after(app, None);
     app.run("file.new", json!({"width": 64, "height": 64})).unwrap();
     app.run("select.rect", json!({"x": 8, "y": 8, "width": 16, "height": 16})).unwrap();
     app.ui.notices.clear();
@@ -589,7 +591,14 @@ fn esc_closes_a_notice_before_it_deselects() {
     app.ui.palette_open = true;
     assert_eq!(esc(&mut app).0.len(), 2, "the command search has the key");
     app.ui.palette_open = false;
-    assert_eq!(esc(&mut app), (vec!["first".to_string()], true));
+    assert_eq!(after(&mut app, Some(button(true))).0.len(), 2, "whatever is being dragged has it");
+    assert_eq!(after(&mut app, Some(button(false))), (vec!["first".to_string()], true));
     assert_eq!(esc(&mut app), (vec![], true));
-    assert_eq!(esc(&mut app), (vec![], false));
+    assert_eq!(after(&mut app, Some(button(true))), (vec![], true), "nor does it deselect under a drag");
+    assert_eq!(after(&mut app, Some(button(false))), (vec![], false));
+    // Only the × of a notice says not to show it again.
+    let dismissed = |app: &LocalRasterApp| app.session.prefs().dialogs.get("ui.test").is_some();
+    crate::notices::post(&mut app, "hint", Vec::new(), false, Some("ui.test"));
+    assert_eq!(esc(&mut app).0.len(), 0);
+    assert!(!dismissed(&app));
 }

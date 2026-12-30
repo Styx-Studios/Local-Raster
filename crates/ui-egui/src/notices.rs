@@ -158,13 +158,10 @@ pub fn slow_cpu_refresh(app: &mut LocalRasterApp, doc: u64, ms: f64, reason: Opt
     post(app, if too_large { tl!("Large document: redrawing on the CPU") } else { tl!("Redrawing on the CPU") }, lines, false, None);
 }
 
-/// Esc closes the newest notice, as its × does. Whether there was one.
-pub fn dismiss_newest(app: &mut LocalRasterApp) -> bool {
-    let newest = app.ui.notices.last().map(|notice| notice.id);
-    if let Some(id) = newest {
-        dismiss(app, id);
-    }
-    newest.is_some()
+/// Esc closes the newest notice. Only its × says not to show it again ([`Notice::dismiss_pref`]): Esc may have been meant for
+/// something else.
+pub fn close_newest(app: &mut LocalRasterApp) {
+    app.ui.notices.pop();
 }
 
 fn dismiss(app: &mut LocalRasterApp, id: u64) {

@@ -848,8 +848,10 @@ fn handle_escape_and_view_keys(app: &mut LocalRasterApp, ctx: &egui::Context) {
     // and inline type returned above, transform, pen, lasso and crop consumed it, and these own
     // theirs later in the frame: the palette, the canvas and layer menus, the brush picker,
     // Rotate View, Adaptive Wide Angle, the Filter Gallery, the TIFF prompt, any open egui popup
-    // and the toolbar tool flyout. A canvas drag in progress (a marquee being drawn) keeps it too.
+    // and the toolbar tool flyout. A canvas drag in progress (a marquee being drawn) keeps it too, and so does any other,
+    // whatever it drags (a panel of the dock): the button is down.
     let esc_taken = app.drag.is_some()
+        || ctx.input(|i| i.pointer.any_down())
         || app.ui.palette_open
         || app.ui.canvas_tool_menu.is_some()
         || app.ui.layer_menu.is_some()
@@ -863,7 +865,7 @@ fn handle_escape_and_view_keys(app: &mut LocalRasterApp, ctx: &egui::Context) {
         || crate::app_menus::tool_flyout_open(ctx);
     // A notice covers what is under it, so it goes first.
     if !esc_taken && !app.ui.notices.is_empty() && pressed(Key::Escape) {
-        crate::notices::dismiss_newest(app);
+        crate::notices::close_newest(app);
         return;
     }
     // Both full screen modes (with and without the menu bar) return to Standard, as in Photoshop
