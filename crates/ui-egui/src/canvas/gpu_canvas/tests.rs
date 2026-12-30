@@ -402,3 +402,20 @@ fn shaders_validate() {
             .unwrap_or_else(|e| panic!("{name}: {e:?}"));
     }
 }
+
+/// The shaders of the canvas as the published app compiles them (`published.rs` in `localraster-gpu`): FXC refuses some only
+/// when it optimizes.
+#[test]
+#[cfg(windows)]
+fn the_canvas_shaders_compile_on_d3d12_as_in_a_release_build() {
+    let _gpu = localraster_testkit::gpu_lock();
+    let mut setup = wgpu_setup();
+    let eframe::egui_wgpu::WgpuSetup::CreateNew(new) = &mut setup else { panic!("an instance of our own") };
+    new.instance_descriptor.backends = wgpu::Backends::DX12;
+    new.instance_descriptor.flags.remove(wgpu::InstanceFlags::DEBUG);
+    let rs = egui_kittest::wgpu::create_render_state(setup, Default::default());
+    assert_eq!(rs.adapter.get_info().backend, wgpu::Backend::Dx12);
+    assert!(supports_f16_canvas(&rs.adapter), "or some of them are not used");
+    let gpu = GpuCanvas::new(&rs);
+    assert!(gpu.health().is_ok(), "{:?}", gpu.health().fault());
+}

@@ -146,13 +146,29 @@ fn a_panic_that_cannot_unwind_leaves_a_copy() {
     for how in ["destructor", "callback"] {
         let dir = crate::test_temp::temp_dir().join(how);
         let _spawns = crate::CHILD_SPAWNS.read().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let child = std::process::Command::new(std::env::current_exe().unwrap())
+        let log = crate::test_temp::temp_dir().join(format!("{how}.log"));
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", name, "--nocapture"])
             .env(ENDS, format!("{how}|{}", dir.display()))
-            .output()
+            .stdout(std::process::Stdio::null())
+            .stderr(std::fs::File::create(&log).unwrap())
+            .spawn()
             .unwrap();
-        let said = String::from_utf8_lossy(&child.stderr);
-        assert!(!child.status.success() && !said.contains("the process was to end"), "{how}: {said}");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break Some(status);
+            }
+            if std::time::Instant::now() >= deadline {
+                child.kill().unwrap();
+                child.wait().unwrap();
+                break None;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        let said = String::from_utf8_lossy(&std::fs::read(&log).unwrap()).into_owned();
+        let status = status.unwrap_or_else(|| panic!("{how}: it did not end: {said}"));
+        assert!(!status.success() && !said.contains("the process was to end"), "{how}: {said}");
         assert_eq!(copy_in(&dir).layers.len(), 2, "{how}: {said}");
     }
 }

@@ -4,21 +4,23 @@
 
 use std::time::Instant;
 
-use localraster_gpu::Compositor;
+use localraster_gpu::{CameraRawDevelop, Compositor};
 
 use crate::{GPU_LOCK, parity, whole_copies};
 
-/// The compositor on D3D12, and how long it took to compile. `None` (the test skips) on any other backend, which compiles
-/// the shaders the same way in every build.
+/// The compositor on D3D12, and how long it took to compile. `None` (the test skips) outside Windows: the other backends
+/// compile the shaders the same way in every build. Windows always has an adapter for it (WARP), so there it never skips.
 fn published() -> Option<(wgpu::Device, wgpu::Queue, Compositor)> {
-    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
-    desc.flags.remove(wgpu::InstanceFlags::DEBUG);
-    let adapter = pollster::block_on(wgpu::Instance::new(desc).request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
-    let info = adapter.get_info();
-    if info.backend != wgpu::Backend::Dx12 {
-        eprintln!("skipping: {:?}", info.backend);
+    if !cfg!(windows) {
+        eprintln!("skipping: D3D12 is only on Windows");
         return None;
     }
+    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+    desc.flags.remove(wgpu::InstanceFlags::DEBUG);
+    // Not the default, which is Vulkan where there is one.
+    desc.backends = wgpu::Backends::DX12;
+    let adapter = pollster::block_on(wgpu::Instance::new(desc).request_adapter(&wgpu::RequestAdapterOptions::default())).expect("a D3D12 adapter");
+    let info = adapter.get_info();
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).expect("a device");
     let start = Instant::now();
     let comp = Compositor::try_new_with_format(&device, wgpu::TextureFormat::Rgba32Float).unwrap_or_else(|e| panic!("{e}"));
@@ -30,6 +32,9 @@ fn published() -> Option<(wgpu::Device, wgpu::Queue, Compositor)> {
 fn shaders_compiled_as_in_a_release_build_draw_as_the_cpu() {
     let lock = GPU_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let Some((device, queue, mut comp)) = published() else { return };
+    if let Err(e) = CameraRawDevelop::new(&device) {
+        panic!("{e}");
+    }
     whole_copies::whole_chunks_restore_exactly(&mut comp, &device, &queue);
     let (checked, wrong) = parity::unlike_the_cpu(&mut parity::Gpu::new(device, queue, comp, lock), 0);
     assert!(wrong.is_empty(), "{} of {checked} differ from the CPU:\n{}", wrong.len(), wrong.join("\n"));
