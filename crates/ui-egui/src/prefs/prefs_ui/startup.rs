@@ -115,16 +115,58 @@ fn repair_invalid(app: &mut LocalRasterApp, invalid: &[prefs::InvalidPref]) {
 
 /// Discover recovery entries after construction, then decode one at a time without blocking
 /// the window. Only the completed job's apply step touches the session.
-pub(super) fn recovery(app: &mut LocalRasterApp) {
-    if !app.prefs_rt.recovery_started {
-        app.prefs_rt.recovery_started = true;
-        if app.session.prefs().file_handling.recover_on_launch
-            && let Some(recover) = app.services.recover.as_mut()
-        {
-            app.prefs_rt.recovery_queue.extend(recover());
+pub(super) fn recovery(app: &mut LocalRasterApp, ctx: &egui::Context) {
+    look_for_recovery(app, ctx);
+    start_next_recovery(app);
+}
+
+/// The unsaved documents of another process: one that is open, or that crashed and is still writing them.
+#[derive(Clone, Copy)]
+pub(super) struct Elsewhere {
+    next_look_ms: f64,
+    notice: Option<u64>,
+}
+
+/// Milliseconds between looks at whether that process ended.
+const RECOVERY_LOOK_MS: f64 = 2_000.0;
+
+/// Looks once, and again for as long as another process has some of the entries: what it leaves is recovered when it ends,
+/// never while it may write a newer copy. From the second look on a notice says so.
+fn look_for_recovery(app: &mut LocalRasterApp, ctx: &egui::Context) {
+    let now = crate::gpu_canvas::now_ms();
+    let elsewhere = app.prefs_rt.recovery_elsewhere;
+    if std::mem::replace(&mut app.prefs_rt.recovery_started, true) {
+        let Some(Elsewhere { next_look_ms, .. }) = elsewhere else { return };
+        if now < next_look_ms {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64((next_look_ms - now) / 1000.0));
+            return;
         }
     }
-    start_next_recovery(app);
+    if !app.session.prefs().file_handling.recover_on_launch {
+        return;
+    }
+    let Some(recover) = app.services.recover.as_mut() else { return };
+    app.prefs_rt.recovery_queue.extend(recover());
+    let mut notice = elsewhere.and_then(|elsewhere| elsewhere.notice);
+    if !app.services.recovery_elsewhere.as_mut().is_some_and(|elsewhere| elsewhere()) {
+        app.prefs_rt.recovery_elsewhere = None;
+        app.ui.notices.retain(|shown| Some(shown.id) != notice);
+        return;
+    }
+    if elsewhere.is_some() && notice.is_none() && !app.services.quiet_beside_others {
+        let line = tl!("It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.");
+        notice = Some(crate::notices::post(app, tl!("Another Local Raster has unsaved documents"), vec![line.into()], false, None));
+    }
+    app.prefs_rt.recovery_elsewhere = Some(Elsewhere { next_look_ms: now + RECOVERY_LOOK_MS, notice });
+    ctx.request_repaint_after(std::time::Duration::from_secs_f64(RECOVERY_LOOK_MS / 1000.0));
+}
+
+/// Look again on the next tick.
+#[cfg(test)]
+pub(super) fn look_again_now(app: &mut LocalRasterApp) {
+    if let Some(elsewhere) = &mut app.prefs_rt.recovery_elsewhere {
+        elsewhere.next_look_ms = 0.0;
+    }
 }
 
 fn start_next_recovery(app: &mut LocalRasterApp) {

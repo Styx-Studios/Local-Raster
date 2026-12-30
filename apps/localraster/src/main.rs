@@ -565,6 +565,7 @@ fn main() -> eframe::Result {
     // One Local Raster per user (#3708): files opened from Explorer or a file manager while it runs
     // become tabs in its window. Lives until the event loop returns, then `shutdown` lets the next
     // launch become the primary.
+    let asked_for_beside_another = new_instance || control_port.is_some() || !launch_options.is_empty();
     #[cfg(not(target_os = "macos"))]
     let single_instance = match claim_single_instance(&files, new_instance, control_port.is_some(), !unreadable_paths.is_empty(), launch_options) {
         std::ops::ControlFlow::Break(()) => return Ok(()),
@@ -698,6 +699,7 @@ fn main() -> eframe::Result {
             let mut services = services::native(automation, folders);
             services.updater = Some(craft_update::updater::Updater::new(&localraster_ui_egui::UPDATE_APP, localraster_engine::build_info::VERSION));
             services.preset_store = presets;
+            services.quiet_beside_others = asked_for_beside_another;
             #[cfg(target_os = "linux")]
             let display = tablet::DisplayKind::of(cc);
             #[cfg(target_os = "linux")]

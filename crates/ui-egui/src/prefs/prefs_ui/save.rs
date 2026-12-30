@@ -7,7 +7,7 @@ pub fn tick(app: &mut LocalRasterApp, ctx: &egui::Context) {
     if !app.prefs_rt.loaded {
         load(app);
     }
-    recovery(app);
+    recovery(app, ctx);
     sync_rulers(app);
     sync_display_scale(app, ctx);
     sync_appearance(app, ctx);

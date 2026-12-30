@@ -471,11 +471,11 @@ fn with_store<R>(store: &SharedRecovery, f: impl FnOnce(&mut RecoveryStore) -> R
 
 /// Crash recovery: background incremental .pcraft autosaves into `dir` (`None`: no config
 /// directory, so autosaves fail and nothing is recovered). Recovered documents keep their entries
-/// until a newer autosave replaces them or they're saved or closed (see [`RecoveryStore`]).
+/// until a newer autosave replaces them or they're saved or closed, and those of another process are left to it (see
+/// [`RecoveryStore`]).
 pub(crate) fn recovery_services(dir: Option<PathBuf>) -> Services {
-    let recover_dir = dir.clone();
     let store: SharedRecovery = Rc::new(RefCell::new(dir.map(RecoveryStore::new)));
-    let (s1, s2, s4, s5) = (store.clone(), store.clone(), store.clone(), store.clone());
+    let (s1, s2, s3, s4, s5, s6) = (store.clone(), store.clone(), store.clone(), store.clone(), store.clone(), store.clone());
     Services {
         autosave: Some(Box::new(move |doc: &Arc<Document>, revision: u64, path: Option<&str>| {
             with_store(&s1, |s| s.autosave_checked(doc, revision, path.map(str::to_string)))?
@@ -484,8 +484,8 @@ pub(crate) fn recovery_services(dir: Option<PathBuf>) -> Services {
         flush_autosaves: Some(Box::new(move || with_store(&s5, RecoveryStore::flush).unwrap_or_default())),
         discard_autosave: Some(Box::new(move |id: u64| with_store(&s2, |s| s.discard(id))?.map_err(|e| e.to_string()))),
         recover: Some(Box::new(move || {
-            let Some(dir) = recover_dir.as_ref() else { return Vec::new() };
-            localraster_format::list_recovery(dir)
+            with_store(&s3, RecoveryStore::recoverable)
+                .unwrap_or_default()
                 .into_iter()
                 .map(|e| Recoverable {
                     key: e.info.key.clone(),
@@ -495,6 +495,7 @@ pub(crate) fn recovery_services(dir: Option<PathBuf>) -> Services {
                 })
                 .collect()
         })),
+        recovery_elsewhere: Some(Box::new(move || with_store(&s6, |s| s.elsewhere()).unwrap_or_default())),
         adopt_autosave: Some(Box::new(move |id: u64, key: &str| {
             let _ = with_store(&store, |s| s.adopt(id, key));
         })),

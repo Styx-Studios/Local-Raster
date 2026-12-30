@@ -2747,6 +2747,8 @@ cameraRaw	Roughness	Grovhet
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Grafikdrivrutinen kunde inte förbereda ritning på GPU:n. Dokumentet ser likadant ut, det ritas bara om långsammare.
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Med det här grafikkortet ritas dokument på CPU:n. De ser likadana ut, de ritas bara om långsammare.
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Det här dokumentet använder något som GPU:n inte kan rita än. Det ser likadant ut, det ritas bara om långsammare.
+	Another Local Raster has unsaved documents	Ett annat Local Raster har osparade dokument
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	Det är fortfarande öppet, eller så har det stängts och sparar dem ännu. Det som lämnas osparat öppnas här när det är klart.
 fontWeight	Thin	Tunn
 fontWeight	ExtraLight	Extra mager
 fontWeight	Light	Mager

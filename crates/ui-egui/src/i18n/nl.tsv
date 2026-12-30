@@ -2536,6 +2536,8 @@ layerLabel	No Color	Geen kleur
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Het grafische stuurprogramma kon het tekenen op de GPU niet voorbereiden. Het document ziet er hetzelfde uit, het wordt alleen langzamer opnieuw getekend.
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Met deze grafische kaart worden documenten op de CPU getekend. Ze zien er hetzelfde uit, ze worden alleen langzamer opnieuw getekend.
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Dit document gebruikt iets wat de GPU nog niet kan tekenen. Het ziet er hetzelfde uit, het wordt alleen langzamer opnieuw getekend.
+	Another Local Raster has unsaved documents	Een andere Local Raster heeft niet-opgeslagen documenten
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	Die is nog open, of is gesloten en slaat ze nog op. Wat niet opgeslagen achterblijft, wordt hier geopend zodra die klaar is.
 cameraRaw	Light	Licht
 fontWeight	Thin	Dun
 fontWeight	ExtraLight	Extra mager

@@ -2971,6 +2971,8 @@ cameraRaw	Blending	Pembauran
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Driver grafis tidak dapat menyiapkan penggambaran di GPU. Dokumen terlihat sama, hanya lebih lambat digambar ulang.
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Dengan kartu grafis ini, dokumen digambar di CPU. Tampilannya sama, hanya lebih lambat digambar ulang.
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Dokumen ini memakai sesuatu yang belum bisa digambar GPU. Tampilannya sama, hanya lebih lambat digambar ulang.
+	Another Local Raster has unsaved documents	Local Raster lain memiliki dokumen yang belum disimpan
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	Aplikasi itu masih terbuka, atau sudah tertutup dan masih menyimpannya. Yang belum disimpan akan terbuka di sini setelah selesai.
 fontWeight	Thin	Sangat Tipis
 fontWeight	ExtraLight	Ekstra Tipis
 fontWeight	Light	Tipis

@@ -3677,6 +3677,8 @@ cameraRaw	Yellow	Sárga
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	A grafikus illesztőprogram nem tudta előkészíteni a GPU-s rajzolást. A dokumentum ugyanúgy néz ki, csak lassabban rajzolódik újra.
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Ezzel a grafikus kártyával a dokumentumokat a CPU rajzolja. Ugyanúgy néznek ki, csak lassabban rajzolódnak újra.
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Ez a dokumentum olyasmit használ, amit a GPU még nem tud megrajzolni. Ugyanúgy néz ki, csak lassabban rajzolódik újra.
+	Another Local Raster has unsaved documents	Egy másik Local Rasterben nem mentett dokumentumok vannak
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	Még nyitva van, vagy bezárult, és még menti őket. Amit mentetlenül hagy, itt nyílik meg, amikor végzett.
 	This redraw took {seconds} s on the CPU.	Az újrarajzolás ideje a CPU-n: {seconds} s.
 	This session: {reason}	Ebben a munkamenetben: {reason}
 	Tiny	Apró

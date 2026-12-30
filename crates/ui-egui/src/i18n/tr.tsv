@@ -2484,6 +2484,8 @@ layerLabel	No Color	Renk Yok
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Grafik sürücüsü GPU'da çizimi hazırlayamadı. Belge aynı görünür, yalnızca daha yavaş yeniden çizilir.
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Bu ekran kartında belgeler CPU'da çizilir. Aynı görünürler, yalnızca daha yavaş yeniden çizilirler.
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Bu belge, GPU'nun henüz çizemediği bir şey kullanıyor. Aynı görünür, yalnızca daha yavaş yeniden çizilir.
+	Another Local Raster has unsaved documents	Başka bir Local Raster'da kaydedilmemiş belgeler var
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	Hâlâ açık ya da kapandı ve belgeleri hâlâ kaydediyor. Kaydedilmemiş bıraktıkları, işi bitince burada açılır.
 cameraRaw	Light	Açık Tonlar
 fontWeight	Thin	İnce
 fontWeight	ExtraLight	Ekstra Hafif

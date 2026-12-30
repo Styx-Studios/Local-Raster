@@ -2750,6 +2750,8 @@ cameraRaw	Roughness	Karheus
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Näytönohjaimen ajuri ei pystynyt valmistelemaan piirtoa GPU:lla. Asiakirja näyttää samalta, sen uudelleenpiirto on vain hitaampaa.
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Tällä näytönohjaimella asiakirjat piirretään suorittimella. Ne näyttävät samalta, niiden uudelleenpiirto on vain hitaampaa.
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Tämä asiakirja käyttää jotakin, mitä GPU ei vielä osaa piirtää. Se näyttää samalta, sen uudelleenpiirto on vain hitaampaa.
+	Another Local Raster has unsaved documents	Toisessa Local Rasterissa on tallentamattomia asiakirjoja
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	Se on vielä auki, tai se sulkeutui ja tallentaa niitä vielä. Mitä siltä jää tallentamatta, avautuu täällä, kun se on valmis.
 fontWeight	Thin	Ohut
 fontWeight	ExtraLight	Erittäin kevyt
 fontWeight	Light	Kevyt

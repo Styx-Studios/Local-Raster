@@ -2749,6 +2749,8 @@ cameraRaw	Roughness	Ruhed
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Grafikdriveren kunne ikke gøre tegning på GPU'en klar. Dokumentet ser ens ud, det gentegnes bare langsommere.
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Med dette grafikkort tegnes dokumenter på CPU'en. De ser ens ud, de gentegnes bare langsommere.
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Dette dokument bruger noget, som GPU'en endnu ikke kan tegne. Det ser ens ud, det gentegnes bare langsommere.
+	Another Local Raster has unsaved documents	En anden Local Raster har ikke-gemte dokumenter
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	Den er stadig åben, eller den er lukket og ved at gemme dem. Det, den efterlader uden at være gemt, åbnes her, når den er færdig.
 fontWeight	Thin	Tynd
 fontWeight	ExtraLight	Ekstra let
 fontWeight	Light	Let

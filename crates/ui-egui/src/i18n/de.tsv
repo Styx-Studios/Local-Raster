@@ -2596,6 +2596,8 @@ layerLabel	No Color	Keine Farbe
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Der Grafiktreiber konnte das Zeichnen auf der GPU nicht vorbereiten. Das Dokument sieht gleich aus, wird nur langsamer neu gezeichnet.
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Mit dieser Grafikkarte werden Dokumente auf der CPU gezeichnet. Sie sehen gleich aus, werden nur langsamer neu gezeichnet.
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Dieses Dokument verwendet etwas, das die GPU noch nicht zeichnen kann. Es sieht gleich aus, wird nur langsamer neu gezeichnet.
+	Another Local Raster has unsaved documents	Ein anderes Local Raster hat ungespeicherte Dokumente
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	Es ist noch geöffnet, oder es wurde geschlossen und sichert sie noch. Was es ungespeichert zurücklässt, wird hier geöffnet, sobald es fertig ist.
 cameraRaw	Light	Licht
 fontWeight	Thin	Haarfein
 fontWeight	ExtraLight	Extraleicht

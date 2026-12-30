@@ -3149,6 +3149,8 @@ cameraRaw	Color	색상
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	그래픽 드라이버가 GPU 그리기를 준비하지 못했습니다. 문서는 똑같이 보이며 다시 그리는 속도만 느려집니다.
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	이 그래픽 카드에서는 문서를 CPU로 그립니다. 똑같이 보이며 다시 그리는 속도만 느려집니다.
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	이 문서는 GPU가 아직 그릴 수 없는 것을 사용합니다. 똑같이 보이며 다시 그리는 속도만 느려집니다.
+	Another Local Raster has unsaved documents	다른 Local Raster에 저장하지 않은 문서가 있습니다
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	아직 열려 있거나, 닫힌 뒤 문서를 저장하는 중입니다. 저장되지 않은 채 남은 문서는 작업이 끝나면 여기에서 열립니다.
 fontWeight	Thin	아주 가늘게
 fontWeight	ExtraLight	더 가늘게
 fontWeight	Light	가늘게

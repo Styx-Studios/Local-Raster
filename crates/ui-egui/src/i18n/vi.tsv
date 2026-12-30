@@ -2293,6 +2293,8 @@ layers	Fill:	Độ tô:
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Trình điều khiển đồ họa không chuẩn bị được việc vẽ trên GPU. Tài liệu trông vẫn như cũ, chỉ vẽ lại chậm hơn.
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Với card đồ họa này, tài liệu được vẽ trên CPU. Chúng trông vẫn như cũ, chỉ vẽ lại chậm hơn.
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Tài liệu này dùng thứ mà GPU chưa vẽ được. Tài liệu trông vẫn như cũ, chỉ vẽ lại chậm hơn.
+	Another Local Raster has unsaved documents	Một Local Raster khác có tài liệu chưa lưu
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	Ứng dụng đó vẫn đang mở, hoặc đã đóng và vẫn đang lưu chúng. Những gì còn chưa lưu sẽ mở ở đây khi nó xong.
 	This redraw took {seconds} s on the CPU.	Lần vẽ lại này mất {seconds} s trên CPU.
 	Transform Symmetry	Biến đổi đối xứng
 	Unlink Layer Mask	Bỏ liên kết mặt nạ lớp

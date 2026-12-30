@@ -318,9 +318,12 @@ pub type AutosaveResultsFn = Box<dyn FnMut() -> Vec<(u64, u64, Result<(), String
 /// Drop the recovery data of a document (by `DocId` value) once it is saved or closed.
 pub type DiscardAutosaveFn = Box<dyn FnMut(u64) -> Result<(), String>>;
 
-/// List recoverable documents without decoding them. Their data stays until the documents are
+/// List recoverable documents without decoding them, each only once. Their data stays until the documents are
 /// saved or closed; the shell runs each entry's loader on a background worker.
 pub type RecoverFn = Box<dyn FnMut() -> Vec<Recoverable>>;
+
+/// Whether the last [`RecoverFn`] left documents out because another process has them.
+pub type RecoveryElsewhereFn = Box<dyn FnMut() -> bool>;
 
 /// Photoshop's own keyboard shortcut set on this machine, as (source path, `.kys` XML text):
 /// the newest install's live `Keyboard Shortcuts.psp` on the desktop, `None` without one.
@@ -464,6 +467,11 @@ pub struct Services {
     pub flush_autosaves: Option<AutosaveResultsFn>,
     pub discard_autosave: Option<DiscardAutosaveFn>,
     pub recover: Option<RecoverFn>,
+    /// None where no other process has recovery data in the same place.
+    pub recovery_elsewhere: Option<RecoveryElsewhereFn>,
+    /// This process was asked for beside another one (`--new-instance`, automation): it doesn't say that the other has
+    /// unsaved documents.
+    pub quiet_beside_others: bool,
     pub adopt_autosave: Option<AdoptAutosaveFn>,
     /// History Log text file output.
     pub append_text: Option<AppendTextFn>,

@@ -2784,6 +2784,8 @@ cameraRaw	Roughness	Шорсткість
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Графічний драйвер не зміг підготувати малювання на GPU. Документ виглядає так само, лише перемальовується повільніше.
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Із цією відеокартою документи малюються на CPU. Вони виглядають так само, лише перемальовуються повільніше.
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	У цьому документі є те, що GPU ще не вміє малювати. Він виглядає так само, лише перемальовується повільніше.
+	Another Local Raster has unsaved documents	В іншому вікні Local Raster є незбережені документи
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	Воно ще відкрите або закрилося й досі їх зберігає. Те, що залишиться незбереженим, відкриється тут, коли воно закінчить.
 fontWeight	Thin	Тонкий
 fontWeight	ExtraLight	Екстралегкий
 fontWeight	Light	Легкий

@@ -2618,6 +2618,8 @@ cameraRaw	Amount	Quantità
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Il driver grafico non è riuscito a preparare il disegno sulla GPU. Il documento ha lo stesso aspetto, è solo più lento da ridisegnare.
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Con questa scheda grafica i documenti vengono disegnati sulla CPU. Hanno lo stesso aspetto, sono solo più lenti da ridisegnare.
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Questo documento usa qualcosa che la GPU non sa ancora disegnare. Ha lo stesso aspetto, è solo più lento da ridisegnare.
+	Another Local Raster has unsaved documents	Un altro Local Raster ha documenti non salvati
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	È ancora aperto, oppure si è chiuso e li sta ancora salvando. Ciò che lascia non salvato si aprirà qui quando avrà finito.
 fontWeight	Thin	Sottile
 fontWeight	ExtraLight	Extraleggero
 fontWeight	Light	Leggero

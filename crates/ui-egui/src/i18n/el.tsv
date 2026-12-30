@@ -3568,6 +3568,8 @@ cameraRaw	Yellow	Κίτρινο
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Το πρόγραμμα οδήγησης γραφικών δεν μπόρεσε να προετοιμάσει τη σχεδίαση στη GPU. Το έγγραφο φαίνεται το ίδιο, απλώς επανασχεδιάζεται πιο αργά.
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Με αυτήν την κάρτα γραφικών τα έγγραφα σχεδιάζονται στη CPU. Φαίνονται ίδια, απλώς επανασχεδιάζονται πιο αργά.
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Αυτό το έγγραφο χρησιμοποιεί κάτι που η GPU δεν μπορεί ακόμη να σχεδιάσει. Φαίνεται το ίδιο, απλώς επανασχεδιάζεται πιο αργά.
+	Another Local Raster has unsaved documents	Ένα άλλο Local Raster έχει μη αποθηκευμένα έγγραφα
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	Είναι ακόμη ανοιχτό ή έκλεισε και τα αποθηκεύει ακόμη. Ό,τι αφήσει χωρίς αποθήκευση ανοίγει εδώ μόλις τελειώσει.
 	This redraw took {seconds} s on the CPU.	Αυτή η επανασχεδίαση διήρκεσε {seconds} s στη CPU.
 	Unavailable in this color mode	Μη διαθέσιμο σε αυτή τη χρωματική λειτουργία
 	Use File › Open, or paste a copied image with {paste}.	Χρησιμοποιήστε Αρχείο › Άνοιγμα ή επικολλήστε μια αντιγραμμένη εικόνα με {paste}.

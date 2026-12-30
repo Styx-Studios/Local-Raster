@@ -2590,6 +2590,8 @@ cameraRaw	Blending	混合
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	显卡驱动程序无法准备 GPU 绘制。文档看起来一样，只是重绘较慢。
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	使用此显卡时，文档在 CPU 上绘制。看起来一样，只是重绘较慢。
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	此文档使用了 GPU 尚无法绘制的内容。看起来一样，只是重绘较慢。
+	Another Local Raster has unsaved documents	另一个 Local Raster 有未保存的文档
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	它仍处于打开状态，或已关闭但仍在保存这些文档。它留下的未保存内容会在完成后在此处打开。
 fontWeight	Thin	极细
 fontWeight	ExtraLight	特细
 fontWeight	Light	细体

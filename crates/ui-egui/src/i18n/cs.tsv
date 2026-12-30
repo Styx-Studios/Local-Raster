@@ -2560,6 +2560,8 @@ cameraRaw	Color	Barvy
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Ovladač grafiky nedokázal připravit vykreslování na GPU. Dokument vypadá stejně, jen se překresluje pomaleji.
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	S touto grafickou kartou se dokumenty vykreslují na CPU. Vypadají stejně, jen se překreslují pomaleji.
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Tento dokument používá něco, co GPU zatím neumí vykreslit. Vypadá stejně, jen se překresluje pomaleji.
+	Another Local Raster has unsaved documents	Jiný spuštěný Local Raster má neuložené dokumenty
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	Je stále otevřený, nebo se zavřel a ještě je ukládá. Co nechá neuložené, otevře se zde, až skončí.
 fontWeight	Thin	Jemná
 fontWeight	ExtraLight	Extrajemná
 fontWeight	Light	Světlá

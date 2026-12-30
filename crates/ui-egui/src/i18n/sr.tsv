@@ -2978,6 +2978,8 @@ cameraRaw	Blending	Stapanje
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Grafički drajver nije uspeo da pripremi crtanje na GPU-u. Dokument izgleda isto, samo se sporije ponovo crta.
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Sa ovom grafičkom karticom dokumenti se crtaju na CPU-u. Izgledaju isto, samo se sporije ponovo crtaju.
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Ovaj dokument koristi nešto što GPU još ne ume da nacrta. Izgleda isto, samo se sporije ponovo crta.
+	Another Local Raster has unsaved documents	Drugi Local Raster ima nesačuvane dokumente
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	Još je otvoren ili se zatvorio i još ih čuva. Ono što ostavi nesačuvano otvoriće se ovde kada završi.
 fontWeight	Thin	Tanko
 fontWeight	ExtraLight	Ekstra lagano
 fontWeight	Light	Lagano

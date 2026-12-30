@@ -40,6 +40,8 @@ pub struct Runtime {
     undiscarded: Vec<DocId>,
     next_discard_ms: f64,
     recovery_started: bool,
+    /// Another process has recovery data: when to look again, and the notice that says so.
+    recovery_elsewhere: Option<startup::Elsewhere>,
     recovery_queue: VecDeque<crate::Recoverable>,
     recovery_pending: Option<(JobId, String)>,
     log_len: usize,

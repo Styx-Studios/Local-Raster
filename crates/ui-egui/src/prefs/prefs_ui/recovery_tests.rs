@@ -193,3 +193,38 @@ fn disabled_recovery_never_discovers_or_decodes_entries() {
     assert!(!app.session.has_jobs());
     assert!(app.session.documents().is_empty());
 }
+
+/// The app was started again while the one that crashed still writes its copies: they open here when it is done.
+#[test]
+fn what_another_process_leaves_is_recovered_when_it_ends() {
+    for quiet in [false, true] {
+        let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (now, still) = (ended.clone(), ended.clone());
+        let mut left = Some(entry("theirs", document("Rescued")));
+        let services = Services {
+            recover: Some(Box::new(move || if now.load(Ordering::SeqCst) { left.take().into_iter().collect() } else { Vec::new() })),
+            recovery_elsewhere: Some(Box::new(move || !still.load(Ordering::SeqCst))),
+            quiet_beside_others: quiet,
+            ..Default::default()
+        };
+        let mut app = LocalRasterApp::new(Session::new(), services);
+        let ctx = egui::Context::default();
+        app.ui.notices.clear();
+        settle(&mut app, &ctx);
+        assert!(app.ui.notices.is_empty(), "it may be about to end");
+        for _ in 0..3 {
+            startup::look_again_now(&mut app);
+            settle(&mut app, &ctx);
+            assert_eq!(app.ui.notices.len(), usize::from(!quiet), "said once");
+        }
+        assert!(app.session.documents().is_empty());
+
+        ended.store(true, Ordering::SeqCst);
+        settle(&mut app, &ctx);
+        assert!(app.session.documents().is_empty(), "not looked at in every frame");
+        startup::look_again_now(&mut app);
+        settle(&mut app, &ctx);
+        assert_eq!(app.session.documents().len(), 1);
+        assert!(app.ui.notices.is_empty() && app.prefs_rt.recovery_elsewhere.is_none());
+    }
+}

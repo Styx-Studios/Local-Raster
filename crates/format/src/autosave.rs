@@ -8,9 +8,14 @@
 //!
 //! [`RecoveryStore`] is the app-facing lifecycle: an entry is only deleted once
 //! the document is saved or closed, never just because it was recovered.
+//!
+//! Several processes may share the directory, and one that crashed may still be writing its last
+//! copies when the app is started again. Each holds `<key>.lock` (an OS lock, which ends with the
+//! process) for every entry it writes or opened, and leaves the entries of the others alone.
 
 use std::collections::BTreeSet;
 use std::collections::HashMap;
+use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -356,6 +361,39 @@ pub fn discard_recovery(recovery_dir: &Path, entry: &RecoveryEntry) -> Result<()
     remove_entry(recovery_dir, &entry.info.key)
 }
 
+/// Whose an entry is.
+enum Claim {
+    /// This process's, for as long as it keeps the file. `None` where files can't be locked: nobody can tell there.
+    Ours(Option<File>),
+    /// Another process has it.
+    Elsewhere,
+}
+
+fn lock_path(dir: &Path, key: &str) -> PathBuf {
+    dir.join(format!("{key}.lock"))
+}
+
+fn claim(dir: &Path, key: &str) -> Claim {
+    let file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(lock_path(dir, key));
+    match file.map(|file| (file.try_lock(), file)) {
+        Ok((Ok(()), file)) => Claim::Ours(Some(file)),
+        Ok((Err(TryLockError::WouldBlock), _)) => Claim::Elsewhere,
+        Ok((Err(TryLockError::Error(_)), _)) | Err(_) => Claim::Ours(None),
+    }
+}
+
+/// Whether a process, this one included, holds `key`'s entry.
+fn is_held(dir: &Path, key: &str) -> bool {
+    let file = OpenOptions::new().read(true).write(true).open(lock_path(dir, key));
+    file.is_ok_and(|file| matches!(file.try_lock(), Err(TryLockError::WouldBlock)))
+}
+
+/// The keys that have a lock file.
+fn lock_keys(dir: &Path) -> Vec<String> {
+    let names = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok());
+    names.filter_map(|name| name.strip_suffix(".lock").map(str::to_string)).collect()
+}
+
 /// The crash-recovery autosaves of one app session, keyed by document id (the `DocId` value).
 ///
 /// New documents save under `doc-<session>-<id>`, with a `<session>` unique to this store: ids
@@ -369,6 +407,9 @@ pub struct RecoveryStore {
     session: String,
     savers: HashMap<u64, Autosaver>,
     adopted: HashMap<u64, String>,
+    /// The entries of this process, by key.
+    locks: HashMap<String, Option<File>>,
+    elsewhere: bool,
 }
 
 impl RecoveryStore {
@@ -379,7 +420,7 @@ impl RecoveryStore {
         let session = format!("{t:x}_{:x}_{:x}", std::process::id(), STORES.fetch_add(1, Ordering::Relaxed));
         let dir = recovery_dir.into();
         sweep_orphans(&dir, ORPHAN_AGE);
-        RecoveryStore { dir, session, savers: HashMap::new(), adopted: HashMap::new() }
+        RecoveryStore { dir, session, savers: HashMap::new(), adopted: HashMap::new(), locks: HashMap::new(), elsewhere: false }
     }
 
     /// Load every recoverable document, newest first, with the entry it came from. Nothing is
@@ -389,10 +430,54 @@ impl RecoveryStore {
         list_recovery(&self.dir).into_iter().filter_map(|e| recover(&e).ok().map(|doc| (e, doc))).collect()
     }
 
+    /// The entries that no process has, newest first. From here on they are this one's, and not listed again.
+    /// [`Self::elsewhere`] tells whether there are others.
+    pub fn recoverable(&mut self) -> Vec<RecoveryEntry> {
+        // Before the list: an entry being written for the first time is not in it yet, only its lock is there.
+        self.elsewhere = lock_keys(&self.dir).iter().any(|key| !self.locks.contains_key(key) && is_held(&self.dir, key));
+        let mut found = Vec::new();
+        for RecoveryEntry { info: RecoveryInfo { key, .. }, .. } in list_recovery(&self.dir) {
+            if self.locks.contains_key(&key) {
+                continue;
+            }
+            match claim(&self.dir, &key) {
+                Claim::Elsewhere => self.elsewhere = true,
+                // Read again: whoever had it may have ended since the list, after a newer copy.
+                Claim::Ours(lock) => {
+                    if let Some(entry) = recovery_entry(&self.dir, &key) {
+                        self.locks.insert(key, lock);
+                        found.push(entry);
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// Whether the last [`Self::recoverable`] left entries out because another process has them: it is open, or is still
+    /// writing its last copies. They can be asked for again once it ends.
+    pub fn elsewhere(&self) -> bool {
+        self.elsewhere
+    }
+
+    /// Takes `key`'s entry for this process, if it isn't yet.
+    fn hold(&mut self, key: &str) {
+        if self.locks.contains_key(key) {
+            return;
+        }
+        // Without the folder the copy fails too, and says so.
+        let _ = std::fs::create_dir_all(&self.dir);
+        if let Claim::Ours(lock) = claim(&self.dir, key) {
+            self.locks.insert(key.to_string(), lock);
+        }
+    }
+
     /// Document `doc_id` was opened from the recovery entry `key`: its autosaves now replace that
     /// entry, and [`discard`](Self::discard) removes it.
     pub fn adopt(&mut self, doc_id: u64, key: &str) {
-        self.adopted.insert(doc_id, sanitize(key));
+        let key = sanitize(key);
+        self.hold(&key);
+        self.adopted.insert(doc_id, key);
     }
 
     /// Queue an autosave of `doc` (returns immediately; see [`Autosaver::request`]).
@@ -408,10 +493,10 @@ impl RecoveryStore {
             self.adopted.entry(id).or_insert(stopped.key.clone());
             self.savers.remove(&id);
         }
-        let saver = self.savers.entry(id).or_insert_with(|| {
-            let key = self.adopted.get(&id).cloned().unwrap_or_else(|| format!("doc-{}-{id}", self.session));
-            Autosaver::new(&self.dir, &key)
-        });
+        let key = self.adopted.get(&id).cloned().unwrap_or_else(|| format!("doc-{}-{id}", self.session));
+        // Before every copy: another process that only looked had the lock for a moment, and this one goes without until then.
+        self.hold(&key);
+        let saver = self.savers.entry(id).or_insert_with(|| Autosaver::new(&self.dir, &key));
         saver.request_checked(doc.clone(), revision, original_path, SaveOptions::default())
     }
 
@@ -452,6 +537,10 @@ impl RecoveryStore {
             if let Err(e) = remove_entry(&self.dir, &key) {
                 self.adopted.insert(doc_id, key);
                 result = Err(e);
+            } else if let Some(lock) = self.locks.remove(&key) {
+                // Best effort: a lock with no entry is swept later.
+                let _ = std::fs::remove_file(lock_path(&self.dir, &key));
+                drop(lock);
             }
         }
         result
@@ -468,9 +557,10 @@ const ORPHAN_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 60 *
 ///   crash in the middle of a document's first autosave). A sidecar-less bundle whose manifest
 ///   was committed is complete and listed by `list_recovery`, so it is kept;
 /// - `*.pcsave.tmp` files left by an interrupted atomic write (see [`crate::atomic::temp_name`])
-///   that another process created.
+///   that another process created;
+/// - `<key>.lock` files with no entry.
 ///
-/// Only entries untouched for at least `min_age` are removed. Bundles with a sidecar, symlinks,
+/// Only entries untouched for at least `min_age`, and that no process holds, are removed. Bundles with a sidecar, symlinks,
 /// and anything outside `recovery_dir` are never touched; errors are ignored.
 fn sweep_orphans(recovery_dir: &Path, min_age: std::time::Duration) {
     let Ok(rd) = std::fs::read_dir(recovery_dir) else { return };
@@ -494,10 +584,21 @@ fn sweep_orphans(recovery_dir: &Path, min_age: std::time::Duration) {
         let has_sidecar = std::fs::symlink_metadata(recovery_dir.join(format!("{key}.json"))).is_ok();
         let parts = [path.clone(), path.join("tiles"), path.join("blobs")];
         // A committed bundle is recoverable work: keep exactly what `list_recovery` lists.
-        if !has_sidecar && sidecarless_entry(recovery_dir, &path).is_none() && parts.iter().all(|p| untouched_for(p, min_age, true)) {
+        if !has_sidecar
+            && !is_held(recovery_dir, key)
+            && sidecarless_entry(recovery_dir, &path).is_none()
+            && parts.iter().all(|p| untouched_for(p, min_age, true))
+        {
             let _ = std::fs::remove_dir_all(&path);
         } else {
             bundles.extend(parts);
+        }
+    }
+    for key in lock_keys(recovery_dir) {
+        let path = lock_path(recovery_dir, &key);
+        let missing = |extension: &str| std::fs::symlink_metadata(recovery_dir.join(format!("{key}.{extension}"))).is_err();
+        if missing("pcraft") && missing("json") && untouched_for(&path, min_age, false) && !is_held(recovery_dir, &key) {
+            let _ = std::fs::remove_file(path);
         }
     }
     for dir in bundles {
@@ -657,6 +758,48 @@ mod tests {
         assert_eq!(asked, Ok(()));
         assert!(matches!(written.as_slice(), [(_, 2, Ok(()))]), "{written:?}");
         assert_eq!(revisions, [2], "the same entry");
+    }
+
+    /// A process that crashed writes its last copies after its window is gone, for up to two minutes, and the app is started
+    /// again in the meantime. The copy from before is not opened, replaced or deleted under it: the new one is, once written.
+    #[test]
+    fn an_entry_is_recovered_by_one_process_once_its_writer_ended() {
+        let dir = std::env::temp_dir().join(format!("pcraft-elsewhere-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let size = localraster_doc::Size { width: 4, height: 4 };
+        let doc = |name| Document::new(name, size, localraster_color::ColorMode::Rgb, localraster_color::SampleType::U8);
+        let (old, mut new) = (doc("Old"), doc("New"));
+        new.id = old.id;
+        let mut looks = Vec::new();
+        let mut look = |store: &mut RecoveryStore| {
+            let names: Vec<_> = store.recoverable().into_iter().map(|entry| entry.info.document_name).collect();
+            looks.push((names, store.elsewhere()));
+        };
+        let (mut first, mut second) = (RecoveryStore::new(&dir), RecoveryStore::new(&dir));
+        // Its first copy is not complete yet: there is only the lock.
+        first.adopt(old.id.0, "kept");
+        look(&mut second);
+        first.autosave_checked(&Arc::new(old.clone()), 1, None).unwrap();
+        assert!(first.flush().iter().all(|(_, _, written)| written.is_ok()));
+        look(&mut second);
+        look(&mut first);
+        sweep_orphans(&dir, std::time::Duration::ZERO);
+        first.autosave_checked(&Arc::new(new.clone()), 2, None).unwrap();
+        drop(first);
+        look(&mut second);
+        let mut third = RecoveryStore::new(&dir);
+        look(&mut third);
+        look(&mut second);
+        second.adopt(7, "kept");
+        let discarded = second.discard(7);
+        look(&mut third);
+        let left = std::fs::read_dir(&dir).unwrap().count();
+        std::fs::remove_dir_all(&dir).ok();
+        let new = vec!["New".to_string()];
+        let nothing = Vec::new;
+        assert_eq!(looks, [(nothing(), true), (nothing(), true), (nothing(), false), (new, false), (nothing(), true), (nothing(), false), (nothing(), false)]);
+        assert!(discarded.is_ok());
+        assert_eq!(left, 0, "no lock is left behind");
     }
 
     /// A recovery entry that could not be deleted is still known: asking again deletes it.

@@ -27,7 +27,8 @@ use std::time::Duration;
 use localraster_ui_egui::rescue::Kept;
 
 /// How long the copies are waited for. The window is gone by then, and a start of the app in the meantime waits for this
-/// one or opens on its own (`single_instance`).
+/// one or opens on its own (`single_instance`); it leaves these copies alone until this process ends, and then opens them
+/// (`localraster_format::RecoveryStore`).
 const RESCUE_LIMIT: Duration = Duration::from_secs(120);
 
 thread_local! {

@@ -2536,6 +2536,8 @@ layerLabel	No Color	بلا لون
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	تعذّر على برنامج تشغيل الرسومات تجهيز الرسم على GPU. يبدو المستند كما هو، لكن إعادة رسمه أبطأ.
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	مع بطاقة الرسومات هذه تُرسم المستندات على CPU. تبدو كما هي، لكن إعادة رسمها أبطأ.
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	يستخدم هذا المستند شيئًا لا يستطيع GPU رسمه بعد. يبدو كما هو، لكن إعادة رسمه أبطأ.
+	Another Local Raster has unsaved documents	توجد مستندات غير محفوظة في نسخة أخرى من Local Raster
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	ما زالت مفتوحة، أو أُغلقت وما زالت تحفظ المستندات. ما تتركه دون حفظ يُفتح هنا عندما تنتهي.
 cameraRaw	Light	الضوء
 fontWeight	Thin	رفيع
 fontWeight	ExtraLight	خفيف جدًا

@@ -3591,6 +3591,8 @@ cameraRaw	Roughness	Chropowatość
 	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Sterownik karty graficznej nie zdołał przygotować rysowania na GPU. Dokument wygląda tak samo, tylko wolniej się przerysowuje.
 	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Z tą kartą graficzną dokumenty są rysowane na CPU. Wyglądają tak samo, tylko wolniej się przerysowują.
 	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Ten dokument używa czegoś, czego GPU jeszcze nie potrafi narysować. Wygląda tak samo, tylko wolniej się przerysowuje.
+	Another Local Raster has unsaved documents	Inny Local Raster ma niezapisane dokumenty
+	It is still open, or it closed and is still saving them. What it leaves unsaved opens here when it is done.	Jest nadal otwarty albo został zamknięty i jeszcze je zapisuje. To, co zostawi niezapisane, otworzy się tutaj, gdy skończy.
 	Pattern Stamp Tool	Narzędzie Pieczątka wzoru
 	Impressionist	Impresjonistyczny
 	Rotate View Tool	Narzędzie Obróć widok
