@@ -11,8 +11,8 @@
 //! on; the next start brings them back. A second panic while the first one unwinds, or one that reaches a callback of the
 //! system, ends the process before that: the hook writes the copies then ([`install_hook`]).
 //!
-//! It takes up to [`RESCUE_LIMIT`]. A panic inside it is logged and goes no further, and the copy that was on
-//! the disk before stays until the new one is complete.
+//! It takes up to [`RESCUE_LIMIT`]. A panic inside it is logged and goes no further (in the hook it ends the process, as was
+//! to happen anyway), and the copy that was on the disk before stays until the new one is complete.
 //!
 //! Still lost: what is not in the document yet (the stroke being drawn, an open dialog, a transform, waiting Remove
 //! strokes), a copy that is not done within the limit, and everything since the last Autosave when no panic runs on the
@@ -21,14 +21,14 @@
 //! end the app, so it needs no copy.
 
 use std::cell::RefCell;
-use std::panic::{AssertUnwindSafe, PanicHookInfo, catch_unwind, resume_unwind};
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::time::Duration;
 
 use localraster_ui_egui::rescue::Kept;
 
 /// How long the copies are waited for. The window is gone by then, and a start of the app in the meantime waits for this
 /// one or opens on its own (`single_instance`).
-const RESCUE_LIMIT: Duration = Duration::from_secs(30);
+const RESCUE_LIMIT: Duration = Duration::from_secs(120);
 
 thread_local! {
     /// The app of the window this thread runs, for the hook.
@@ -37,27 +37,21 @@ thread_local! {
 
 /// Log every panic (with its location) before the default hook prints it.
 ///
-/// It is also the last code to run when a destructor panics while a panic unwinds: Windows ends the process right after it,
-/// and says nothing first. So a panic on the window's thread that is not the first one writes the copies here. Where the app
+/// It is also the last code to run when the process ends with no unwinding, which is always at a second panic: a destructor's
+/// while the first one unwinds (Windows then ends the process and says nothing), or the one that Rust raises where the first
+/// reaches a callback of the system. So a second panic on the window's thread writes the copies here. Where the app
 /// itself is what panics there is nothing to write from, and `Kept::copy` leaves it alone.
 pub fn install_hook() {
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         log::error!("Local Raster internal error: {info}");
         default(info);
-        if let Ok(Some(kept)) = WINDOW.try_with(|window| window.try_borrow().ok()?.clone()) {
-            let again = kept.panics();
-            if again || ends_the_process(info) {
-                report(kept.copy(RESCUE_LIMIT));
-            }
+        if let Ok(Some(kept)) = WINDOW.try_with(|window| window.try_borrow().ok()?.clone())
+            && kept.panics()
+        {
+            report(kept.copy(RESCUE_LIMIT));
         }
     }));
-}
-
-/// Whether the process is aborted as soon as the hook returns, though this may be the first panic. Only the text of the panic says it (`core::panicking`:
-/// `panic_in_cleanup` and `panic_cannot_unwind`); `a_panic_that_cannot_unwind_leaves_a_copy` fails if a toolchain changes it.
-fn ends_the_process(info: &PanicHookInfo<'_>) -> bool {
-    matches!(info.payload_as_str(), Some("panic in a destructor during cleanup" | "panic in a function that cannot unwind"))
 }
 
 /// Runs the window, `open`, whose app is held in `kept`. A panic that ends it goes on once the documents are safe.
