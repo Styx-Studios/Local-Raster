@@ -41,6 +41,18 @@ fn a_disk_that_does_not_answer_is_not_waited_for_past_the_limit() {
     assert!(started.elapsed() < Duration::from_secs(20));
 }
 
+/// The hook asks for the copies, and then the end of the window does: one limit for both.
+#[test]
+fn copies_asked_for_twice_are_waited_for_once() {
+    let services = Services { autosave: Some(Box::new(|_, _, _| Ok(()))), autosave_results: Some(Box::new(Vec::new)), ..Default::default() };
+    let kept = Kept::default();
+    let _shell = kept.hold(changed(services));
+    assert_eq!(kept.copy(Duration::from_millis(100)), Some(1));
+    let started = Instant::now();
+    assert_eq!(kept.rescue(Duration::from_secs(20)), Some(1));
+    assert!(started.elapsed() < Duration::from_secs(10), "it waited again");
+}
+
 /// A panic can come while the app itself runs: the hook that asks for the copies then finds it taken.
 #[test]
 fn an_app_that_is_running_is_left_alone() {

@@ -30,6 +30,8 @@ struct Held {
     app: RefCell<Option<LocalRasterApp>>,
     /// Whether a panic started since the window last called the app.
     panicked: Cell<bool>,
+    /// Until when copies are waited for, once a panic asked for them: a second one that asks again gets no more time.
+    deadline: Cell<Option<Instant>>,
 }
 
 impl Kept {
@@ -46,12 +48,12 @@ impl Kept {
     }
 
     /// Writes a recovery copy of every document with changes that are not on the disk, whatever the Autosave preference, and
-    /// waits for the copies up to `limit`. Returns how many documents were left without one; `None` when there is no app to
+    /// waits for the copies up to `limit`, counted from the first time they are asked for. Returns how many documents were left without one; `None` when there is no app to
     /// save: it was not made yet, ended already, or is what is running. Nothing is written without unsaved changes.
     ///
     /// The app stays where it is, for a panic that may not be the end.
     pub fn copy(&self, limit: Duration) -> Option<usize> {
-        self.0.app.try_borrow_mut().ok()?.as_mut().map(|app| copies(app, limit))
+        self.0.app.try_borrow_mut().ok()?.as_mut().map(|app| copies(app, self.deadline(limit)))
     }
 
     /// [`Kept::copy`] when the window is gone. Only once: the app is not used again, nor dropped, since dropping what it has
@@ -59,12 +61,18 @@ impl Kept {
     pub fn rescue(&self, limit: Duration) -> Option<usize> {
         let app = self.0.app.try_borrow_mut().ok()?.take()?;
         let mut app = std::mem::ManuallyDrop::new(app);
-        let left = copies(&mut app, limit);
+        let left = copies(&mut app, self.deadline(limit));
         // After the copies, so that nothing here costs one, and not while a panic unwinds: wgpu may hold the lock this asks for.
         if !std::thread::panicking() {
             crate::gpu_status::log_after_panic(&app);
         }
         Some(left)
+    }
+
+    fn deadline(&self, limit: Duration) -> Instant {
+        let until = self.0.deadline.get().unwrap_or_else(|| Instant::now() + limit);
+        self.0.deadline.set(Some(until));
+        until
     }
 
     fn with<R>(&self, f: impl FnOnce(&mut LocalRasterApp) -> R) -> Option<R> {
@@ -78,9 +86,8 @@ impl Kept {
     }
 }
 
-/// Asks for the copies until all are written, [`TRIES`] times at most and never past `limit`. How many are missing.
-fn copies(app: &mut LocalRasterApp, limit: Duration) -> usize {
-    let deadline = Instant::now() + limit;
+/// Asks for the copies until all are written, [`TRIES`] times at most and never past `deadline`. How many are missing.
+fn copies(app: &mut LocalRasterApp, deadline: Instant) -> usize {
     let mut left = crate::prefs_ui::write_recovery_copies(app, deadline);
     for _ in 1..TRIES {
         if left == 0 || Instant::now() + RETRY >= deadline {
