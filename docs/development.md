@@ -141,6 +141,8 @@ On Linux, on a machine with several GPUs (say an eGPU, a discrete laptop GPU and
 
 On DX12 the shader compiler is FXC (`d3dcompiler_47.dll`, part of Windows), or a `dxcompiler.dll` placed beside `localraster.exe`, loaded by its full path. wgpu's default looks `dxcompiler.dll` up by name, which reaches the current directory and `PATH` and loaded other programs' incompatible builds (#712).
 
+FXC optimizes in a release build only: with debug assertions wgpu asks it not to. `WGPU_DEBUG=0` makes a test or a debug build compile the shaders as the published app does.
+
 Handled windowing and app initialization errors clear this launch's startup marker, restoring any
 prior crash evidence. For example, a Linux launch without `DISPLAY` or `WAYLAND_DISPLAY` does not
 change the next launch's graphics backend. Renderer initialization errors and driver crashes still
@@ -150,7 +152,7 @@ If the device is lost while running (#243), every GPU entry point checks the dev
 
 The window itself draws with the same device (or, with the CPU canvas, one it watches), and nothing can draw it once wgpu reports that device lost, for example after a driver reset while the PC slept (#3438). A frame with shapes then panicked inside egui-wgpu ("Failed to create staging buffer", #1215). A frame without any froze the window, and the close button opened an unsaved-changes prompt nobody could see. `gpu_status::check_window` polls the device each frame. Once wgpu reports it lost, frames draw nothing, every unsaved document is written to crash recovery (`Services::flush_autosaves` waits for the writes), and the app closes; the next launch reopens them. `ui.gpu.simulateLoss {destroy: true}` destroys the real device to test this path.
 
-A device lost after that check, while the same frame is drawn or presented, makes wgpu panic instead. `crash_guard::rescued` runs the window: after such a panic, or any other on its thread, it writes the same copies, for up to 30 seconds, and lets the panic end the process. The log then has what the app held in the device's memory ("graphics memory held"), and not why the driver removed the device: that takes `ID3D12Device::GetDeviceRemovedReason`, which wgpu reaches only through `unsafe`.
+A device lost after that check, while the same frame is drawn or presented, makes wgpu panic instead. `crash_guard::rescued` runs the window: after such a panic, or any other on its thread, it writes the same copies, for up to 2 minutes, and lets the panic end the process. The log then has what the app held in the device's memory ("graphics memory held"), and not why the driver removed the device: that takes `ID3D12Device::GetDeviceRemovedReason`, which wgpu reaches only through `unsafe`.
 
 ## Logs
 

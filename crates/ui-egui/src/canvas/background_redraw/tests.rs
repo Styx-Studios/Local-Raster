@@ -626,7 +626,7 @@ fn a_document_on_opengl_looks_as_on_the_default_backend() {
         settle(&mut g);
         g.harness.run_steps(3);
         if opengl {
-            assert_eq!(render_path_of(&g), (Some("unsupported"), Some("CPU Rendering")));
+            assert_eq!(render_path_of(&g), (Some("adapter"), Some("CPU Rendering")));
         }
         // The canvas alone: the status bar says which one it is.
         let image = g.harness.render().expect("a picture");

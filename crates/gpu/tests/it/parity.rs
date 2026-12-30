@@ -1888,8 +1888,9 @@ fn layer_effects_every_kind() {
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
 }
 
-/// Small documents with every blend mode and every layer effect: how many, and the ones that don't come out as on the CPU.
-pub(crate) fn unlike_the_cpu(g: &mut Gpu) -> (usize, Vec<String>) {
+/// Small documents with every blend mode and every layer effect: how many, and the ones that don't come out as on the CPU, as
+/// they are and after each of `edits` strokes on the layer that has the mode or the effect.
+pub(crate) fn unlike_the_cpu(g: &mut Gpu, edits: i32) -> (usize, Vec<String>) {
     let mut docs: Vec<(String, Document)> = Vec::new();
     for blend in BlendMode::layer_modes() {
         let mut d = base_doc(64, 48);
@@ -1906,7 +1907,18 @@ pub(crate) fn unlike_the_cpu(g: &mut Gpu) -> (usize, Vec<String>) {
         d.layers.push(l);
         docs.push((name.to_string(), d));
     }
-    let wrong = docs.iter().filter_map(|(what, d)| diff_rect(g, d, d.bounds(), what).err()).collect();
+    let mut wrong = Vec::new();
+    for (what, d) in &mut docs {
+        for edit in 0..=edits {
+            if edit > 0 {
+                let layer = d.layers.last_mut().expect("the layer on top");
+                let (x, shade) = (8 + 9 * edit, 0.25 * edit as f32);
+                layer.surface_mut().expect("raster").fill_rect(Rect::new(x, 12, x + 14, 30), &[shade, 1.0 - shade, 0.4, 0.9]);
+                layer.opacity = 1.0 - 0.15 * edit as f32;
+            }
+            wrong.extend(diff_rect(g, d, d.bounds(), &format!("{what}, edit {edit}")).err());
+        }
+    }
     (docs.len(), wrong)
 }
 

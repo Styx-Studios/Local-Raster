@@ -170,61 +170,59 @@ fn vivid_light_generic(cb: f32, cs: f32) -> f32 {
 // WebGPU compiler rejects it, which left the web app without a GPU compositor.
 const F32_MAX: f32 = 0x1.fffffep+127f;
 
+// It ends in a `return` after the switch, as every function that is a switch over what to do: with a `return` in each case and
+// none after, FXC (D3D12) refused this one in `fs_fxinit` when it optimizes, "not all control paths return a value" (X3507).
 fn blend_channel(mode: i32, cb: f32, cs: f32) -> f32 {
     // Linear Dodge / Divide clip at 1 at integer depths, at f32::MAX in 32-bit documents.
     let hi = select(1.0, F32_MAX, (op.flags & F_HDR) != 0u);
+    var o = cs;                                                 // Normal, Dissolve, PassThrough
     switch mode {
-        case 3: { return min(cb, cs); }                         // Darken
-        case 4: { return cb * cs; }                             // Multiply
-        case 5: { return color_burn(cb, cs); }                  // ColorBurn
-        case 6: { return max(cb + cs - 1.0, 0.0); }             // LinearBurn
-        case 8: { return max(cb, cs); }                         // Lighten
-        case 9: { return cb + cs - cb * cs; }                   // Screen
-        case 10: { return color_dodge(cb, cs); }                // ColorDodge
-        case 11: { return min(cb + cs, hi); }                   // LinearDodge
-        case 13: { return hard_light(cs, cb); }                 // Overlay
-        case 14: { return soft_light_ps(cb, cs); }              // SoftLight
-        case 15: { return hard_light(cb, cs); }                 // HardLight
-        case 16: { return vivid_light_ps(cb, cs); }             // VividLight (Photoshop)
-        case 17: { return clamp(cb + 2.0 * cs - 1.0, 0.0, 1.0); } // LinearLight
+        case 3: { o = min(cb, cs); }                            // Darken
+        case 4: { o = cb * cs; }                                // Multiply
+        case 5: { o = color_burn(cb, cs); }                     // ColorBurn
+        case 6: { o = max(cb + cs - 1.0, 0.0); }                // LinearBurn
+        case 8: { o = max(cb, cs); }                            // Lighten
+        case 9: { o = cb + cs - cb * cs; }                      // Screen
+        case 10: { o = color_dodge(cb, cs); }                   // ColorDodge
+        case 11: { o = min(cb + cs, hi); }                      // LinearDodge
+        case 13: { o = hard_light(cs, cb); }                    // Overlay
+        case 14: { o = soft_light_ps(cb, cs); }                 // SoftLight
+        case 15: { o = hard_light(cb, cs); }                    // HardLight
+        case 16: { o = vivid_light_ps(cb, cs); }                // VividLight (Photoshop)
+        case 17: { o = clamp(cb + 2.0 * cs - 1.0, 0.0, 1.0); } // LinearLight
         case 18: {                                              // PinLight
-            if (cs <= 0.5) { return min(cb, 2.0 * cs); }
-            return max(cb, 2.0 * cs - 1.0);
+            if (cs <= 0.5) { o = min(cb, 2.0 * cs); } else { o = max(cb, 2.0 * cs - 1.0); }
         }
         case 19: {                                              // HardMix (Photoshop)
-            return select(0.0, 1.0, vivid_light_generic(cb, cs) >= 0.5 - 1e-6);
+            o = select(0.0, 1.0, vivid_light_generic(cb, cs) >= 0.5 - 1e-6);
         }
-        case 20: { return abs(cb - cs); }                       // Difference
-        case 21: { return cb + cs - 2.0 * cb * cs; }            // Exclusion
-        case 22: { return max(cb - cs, 0.0); }                  // Subtract
+        case 20: { o = abs(cb - cs); }                          // Difference
+        case 21: { o = cb + cs - 2.0 * cb * cs; }               // Exclusion
+        case 22: { o = max(cb - cs, 0.0); }                     // Subtract
         case 23: {                                              // Divide
-            if (cs <= 0.0) { return select(1.0, 0.0, cb <= 0.0); }
-            return min(cb / cs, hi);
+            if (cs <= 0.0) { o = select(1.0, 0.0, cb <= 0.0); } else { o = min(cb / cs, hi); }
         }
         case 28: {                                             // Reflect
-            if (cs >= 1.0) { return 1.0; }
-            return min(cb * cb / (1.0 - cs), 1.0);
+            if (cs >= 1.0) { o = 1.0; } else { o = min(cb * cb / (1.0 - cs), 1.0); }
         }
         case 29: {                                             // Glow
-            if (cb >= 1.0) { return 1.0; }
-            return min(cs * cs / (1.0 - cb), 1.0);
+            if (cb >= 1.0) { o = 1.0; } else { o = min(cs * cs / (1.0 - cb), 1.0); }
         }
-        case 30: { return 1.0 - abs(1.0 - cb - cs); }            // Negation
+        case 30: { o = 1.0 - abs(1.0 - cb - cs); }               // Negation
         case 31: {                                             // XOR (8-bit channel operation)
             let b = u32(floor(clamp(cb, 0.0, 1.0) * 255.0 + 0.5));
             let s = u32(floor(clamp(cs, 0.0, 1.0) * 255.0 + 0.5));
-            return f32(b ^ s) / 255.0;
+            o = f32(b ^ s) / 255.0;
         }
         case 32: {                                             // Paint.NET Color Burn
-            if (cs <= 0.0) { return 0.0; }
-            return max(1.0 - (1.0 - cb) / cs, 0.0);
+            if (cs <= 0.0) { o = 0.0; } else { o = max(1.0 - (1.0 - cb) / cs, 0.0); }
         }
         case 33: {                                             // Paint.NET Color Dodge
-            if (cs >= 1.0) { return 1.0; }
-            return min(cb / (1.0 - cs), 1.0);
+            if (cs >= 1.0) { o = 1.0; } else { o = min(cb / (1.0 - cs), 1.0); }
         }
-        default: { return cs; }                                 // Normal, Dissolve, PassThrough
+        default: {}
     }
+    return o;
 }
 
 fn lum(c: vec3<f32>) -> f32 { return 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; }
@@ -258,17 +256,19 @@ fn set_sat(c: vec3<f32>, s: f32) -> vec3<f32> {
 fn blend_rgb(mode: i32, cb: vec3<f32>, cs: vec3<f32>) -> vec3<f32> {
     // blend_rgb_within: 32-bit documents keep values above 1 (f32::MAX).
     let top = select(1.0, F32_MAX, (op.flags & F_HDR) != 0u);
+    var o: vec3<f32>;
     switch mode {
-        case 24: { return set_lum(set_sat(cs, sat(cb)), lum(cb), top); } // Hue
-        case 25: { return set_lum(set_sat(cb, sat(cs)), lum(cb), top); } // Saturation
-        case 26: { return set_lum(cs, lum(cb), top); }                  // Color
-        case 27: { return set_lum(cb, lum(cs), top); }                  // Luminosity
-        case 7: { return select(cb, cs, lum(cs) < lum(cb)); }      // DarkerColor
-        case 12: { return select(cb, cs, lum(cs) > lum(cb)); }     // LighterColor
+        case 24: { o = set_lum(set_sat(cs, sat(cb)), lum(cb), top); }    // Hue
+        case 25: { o = set_lum(set_sat(cb, sat(cs)), lum(cb), top); }    // Saturation
+        case 26: { o = set_lum(cs, lum(cb), top); }                     // Color
+        case 27: { o = set_lum(cb, lum(cs), top); }                     // Luminosity
+        case 7: { o = select(cb, cs, lum(cs) < lum(cb)); }         // DarkerColor
+        case 12: { o = select(cb, cs, lum(cs) > lum(cb)); }        // LighterColor
         default: {
-            return vec3(blend_channel(mode, cb.r, cs.r), blend_channel(mode, cb.g, cs.g), blend_channel(mode, cb.b, cs.b));
+            o = vec3(blend_channel(mode, cb.r, cs.r), blend_channel(mode, cb.g, cs.g), blend_channel(mode, cb.b, cs.b));
         }
     }
+    return o;
 }
 
 fn composite(mode: i32, b: vec4<f32>, s: vec4<f32>, opacity: f32) -> vec4<f32> {
@@ -786,8 +786,9 @@ fn adjust(c: vec3<f32>) -> vec3<f32> {
             if (p0.z > 0.5) { o = clamp(o + bayer4(adj_px) / 255.0, vec3(0.0), vec3(1.0)); }
             return o;
         }
-        default: { return c; }
+        default: {}
     }
+    return c;
 }
 
 // ---- fills ----------------------------------------------------------------------------------
@@ -1232,8 +1233,9 @@ fn fs_fxinit(in: VOut) -> @location(0) vec4<f32> {
         }
         case 6: { return vec4(0.0, c.a, 0.0, 0.0); }
         case 7: { return vec4(c.rgb, max(c.a, map_value(doc_px(p), 0.0))); }
-        default: { return vec4(c.rgb, c.a * op.opacity); }
+        default: {}
     }
+    return vec4(c.rgb, c.a * op.opacity);
 }
 
 // effects::outline_share: an outside stroke's share of an edge pixel the outline covers `cov` of,

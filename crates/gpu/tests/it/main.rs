@@ -22,6 +22,7 @@ mod device_loss;
 mod opengl;
 mod parity;
 mod pipeline_errors;
+mod published;
 mod timing;
 mod uniform_limits;
 mod vector_mask;

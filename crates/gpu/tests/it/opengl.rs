@@ -36,6 +36,6 @@ fn what_the_compositor_does_on_opengl() {
     };
     drop(build("first"));
     let comp = build("again");
-    let (checked, wrong) = parity::unlike_the_cpu(&mut parity::Gpu::new(device, queue, comp, lock));
+    let (checked, wrong) = parity::unlike_the_cpu(&mut parity::Gpu::new(device, queue, comp, lock), 0);
     eprintln!("{} of {checked} documents differ from the CPU:\n{}", wrong.len(), wrong.join("\n"));
 }

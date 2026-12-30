@@ -80,7 +80,7 @@ fn recycle(comp: &Compositor, device: &wgpu::Device, queue: &wgpu::Queue) {
 
 /// The lower-stack cache restores whole chunks exactly after memory was recycled. Documents of
 /// 2100 × 1100 px hold two whole 1024 px chunks, which the cache captures with whole copies.
-fn whole_chunks_restore_exactly(comp: &mut Compositor, device: &wgpu::Device, queue: &wgpu::Queue) {
+pub(crate) fn whole_chunks_restore_exactly(comp: &mut Compositor, device: &wgpu::Device, queue: &wgpu::Queue) {
     recycle(comp, device, queue);
     let (w, h) = (2100u32, 1100u32);
     for round in 0..2 {

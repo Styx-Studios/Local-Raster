@@ -36,6 +36,8 @@ pub enum CpuReason {
     DeviceLost(String),
     /// An uncaptured GPU error (the fault's text).
     GpuError(String),
+    /// No document is composited on the GPU on this adapter (`gpu_canvas::no_compositor_on`).
+    Adapter(&'static str),
     /// What the wgpu compositor can't express (Advanced Blending, CMYK, effects…), its own text.
     Unsupported(String),
     /// An adjustment dialog previews through the CPU proxy (#7487).
@@ -63,6 +65,7 @@ impl CpuReason {
             CpuReason::CompositorBuild(_) => "compositorBuild",
             CpuReason::DeviceLost(_) => "deviceLost",
             CpuReason::GpuError(_) => "gpuError",
+            CpuReason::Adapter(_) => "adapter",
             CpuReason::Unsupported(_) => "unsupported",
             CpuReason::AdjustPreview(_) => "adjustPreview",
             CpuReason::ViewTransform => "viewTransform",
@@ -89,6 +92,7 @@ impl fmt::Display for CpuReason {
             }
             CpuReason::CompositorBuild(e) => write!(f, "the GPU compositor couldn't be built: {e}"),
             CpuReason::DeviceLost(e) | CpuReason::GpuError(e) | CpuReason::Unsupported(e) => f.write_str(e),
+            CpuReason::Adapter(why) => f.write_str(why),
             CpuReason::AdjustPreview(why) => write!(f, "the adjustment preview uses the CPU proxy: {why}"),
             CpuReason::ViewTransform => f.write_str("a flipped or pixel-aspect-corrected view is drawn on the CPU"),
             CpuReason::SoftwareAdapter => f.write_str("the graphics adapter is a software renderer"),

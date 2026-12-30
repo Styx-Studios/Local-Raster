@@ -182,11 +182,22 @@ pub fn separate_mip_targets(backend: wgpu::Backend, vendor: u32, setting: Option
     }
 }
 
-/// Why documents are composited on the CPU on `backend`, and only shown with the GPU: on OpenGL the pipelines compile one
-/// after the other (`localraster_gpu::threads`), nearly 4 seconds with nothing on the screen on an Intel UHD 630, and there
-/// it drew some strokes of layer effects wrong. `what_the_compositor_does_on_opengl` in `localraster-gpu` measures both.
-fn no_compositor_on(backend: wgpu::Backend) -> Option<&'static str> {
-    (backend == wgpu::Backend::Gl).then_some("with OpenGL, documents are composited on the CPU")
+/// Why documents are composited on the CPU on this adapter, and only shown with the GPU.
+///
+/// On OpenGL the pipelines compile one after the other (`localraster_gpu::threads`), nearly 4 seconds with nothing on the
+/// screen on an Intel UHD 630, and there it drew some strokes of layer effects wrong. `what_the_compositor_does_on_opengl` in
+/// `localraster-gpu` measures both.
+///
+/// On Intel under D3D12 the pipelines compile (`published.rs` in `localraster-gpu`), but it takes 7 to 9 seconds with nothing
+/// on the screen, and 3 of 77 documents then differ from the CPU in 1 to 3 pixels once painted on:
+/// `what_strokes_do_to_layer_effects`, by hand.
+fn no_compositor_on(backend: wgpu::Backend, vendor: u32) -> Option<&'static str> {
+    const INTEL: u32 = 0x8086;
+    match backend {
+        wgpu::Backend::Gl => Some("with OpenGL, documents are composited on the CPU"),
+        wgpu::Backend::Dx12 if vendor == INTEL => Some("with DirectX 12 on Intel graphics, documents are composited on the CPU"),
+        _ => None,
+    }
 }
 
 /// Can `adapter` use `Rgba16Float` as a sampled, filtered, render-target and copy texture?
@@ -406,6 +417,9 @@ impl GpuCanvas {
             let (bytes, budget) = self.canvas_fit(doc).unwrap_or_default();
             return CpuReason::CanvasTooLarge { bytes, budget };
         }
+        if let Some(why) = self.keeps_the_cpu_compositor() {
+            return CpuReason::Adapter(why);
+        }
         if self.compositor_failed().is_some_and(|f| f == e.0) {
             return CpuReason::CompositorBuild(e.0);
         }
@@ -491,7 +505,8 @@ impl GpuCanvas {
         if localraster_engine::legacy_env::var_os("LOCALRASTER_CPU_COMPOSE").is_some() {
             return Some("disabled by LOCALRASTER_CPU_COMPOSE");
         }
-        no_compositor_on(self.adapter_info().backend)
+        let info = self.adapter_info();
+        no_compositor_on(info.backend, info.vendor)
     }
 
     /// Whether [`GpuCanvas::composite`] would draw `doc` with the wgpu compositor (rather than
