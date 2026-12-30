@@ -161,6 +161,11 @@ that is a `switch` ends in a `return` after it.
 - **Recovery copies** of a document wait one at a time: a newer one takes the place of the one waiting, so a disk that does not
   answer holds two snapshots at most. One that can't be deleted after its document was saved or closed is tried again every 30
   seconds, in each phase of the end of the session and when the app ends.
+- **Whose a recovery copy is**: a process holds `<key>.lock` (an OS lock) for each entry it writes or opened, for as long as it
+  runs. Another one leaves that entry alone (`RecoveryStore::recoverable`), looks again every 2 seconds, says so in a notice
+  and opens what is left when the first one ends (`look_for_recovery` in `prefs_ui/startup.rs`). Without that, the app started
+  again while a crashed one still wrote its copies (up to 2 minutes, with no window) opened the old copy and then replaced or
+  deleted the new one. A process asked for beside another (`--new-instance`, automation) waits too, but says nothing.
 - **A panic on the window's thread** writes the same copies (`apps/localraster/src/crash_guard.rs`), whatever it comes from: wgpu
   panics when the device is lost between the check of each frame and its presentation. eframe never owns the app, only a
   `Shell` that passes its calls on (`rescue.rs`), so the app is still there after the panic. `run_native` goes inside
