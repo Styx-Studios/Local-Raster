@@ -2478,9 +2478,12 @@ layerLabel	No Color	Renk Yok
 	Fuchsia	Fuşya
 	Violet	Menekşe
 	Large document: redrawing on the CPU	Büyük belge: CPU'da yeniden çizim
+	Redrawing on the CPU	CPU'da yeniden çizim
 	This redraw took {seconds} s on the CPU.	Bu yeniden çizim CPU'da {seconds} saniye sürdü.
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	Bir katmanın karışım modu, opaklığı veya görünürlüğü gibi belgenin tamamını değiştiren düzenlemeler, belgenin tamamını yeniden çizer.
-	The GPU compositor wasn't used: {reason}	GPU birleştiricisi kullanılmadı: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Grafik sürücüsü GPU'da çizimi hazırlayamadı. Belge aynı görünür, yalnızca daha yavaş yeniden çizilir.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Bu ekran kartında belgeler CPU'da çizilir. Aynı görünürler, yalnızca daha yavaş yeniden çizilirler.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Bu belge, GPU'nun henüz çizemediği bir şey kullanıyor. Aynı görünür, yalnızca daha yavaş yeniden çizilir.
 cameraRaw	Light	Açık Tonlar
 fontWeight	Thin	İnce
 fontWeight	ExtraLight	Ekstra Hafif

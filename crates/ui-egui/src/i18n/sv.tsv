@@ -2740,10 +2740,13 @@ cameraRaw	Roughness	Grovhet
 	Fuchsia	Fuchsia
 	Violet	Violett
 	Large document: redrawing on the CPU	Stort dokument: ritar om på CPU:n
+	Redrawing on the CPU	Ritar om på CPU:n
 	Redrawing	Ritar om
 	This redraw took {seconds} s on the CPU.	Den här omritningen tog {seconds} s på CPU:n.
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	Ändringar som påverkar hela dokumentet, till exempel ett lagers blandningsläge, opacitet eller synlighet, ritar om allt.
-	The GPU compositor wasn't used: {reason}	GPU-kompositören användes inte: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Grafikdrivrutinen kunde inte förbereda ritning på GPU:n. Dokumentet ser likadant ut, det ritas bara om långsammare.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Med det här grafikkortet ritas dokument på CPU:n. De ser likadana ut, de ritas bara om långsammare.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Det här dokumentet använder något som GPU:n inte kan rita än. Det ser likadant ut, det ritas bara om långsammare.
 fontWeight	Thin	Tunn
 fontWeight	ExtraLight	Extra mager
 fontWeight	Light	Mager

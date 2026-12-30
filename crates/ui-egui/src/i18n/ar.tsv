@@ -2529,10 +2529,13 @@ layerLabel	No Color	بلا لون
 	Fuchsia	فوشيا
 	Violet	بنفسجي
 	Large document: redrawing on the CPU	مستند كبير: جارٍ إعادة الرسم على CPU
+	Redrawing on the CPU	جارٍ إعادة الرسم على CPU
 	Redrawing	جارٍ إعادة الرسم
 	This redraw took {seconds} s on the CPU.	استغرقت إعادة الرسم هذه {seconds} ث على CPU.
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	التعديلات التي تغير المستند بأكمله، مثل وضع مزج الطبقة أو عتامتها أو رؤيتها، تعيد رسمه بالكامل.
-	The GPU compositor wasn't used: {reason}	لم يُستخدم مُركِّب GPU: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	تعذّر على برنامج تشغيل الرسومات تجهيز الرسم على GPU. يبدو المستند كما هو، لكن إعادة رسمه أبطأ.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	مع بطاقة الرسومات هذه تُرسم المستندات على CPU. تبدو كما هي، لكن إعادة رسمها أبطأ.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	يستخدم هذا المستند شيئًا لا يستطيع GPU رسمه بعد. يبدو كما هو، لكن إعادة رسمه أبطأ.
 cameraRaw	Light	الضوء
 fontWeight	Thin	رفيع
 fontWeight	ExtraLight	خفيف جدًا

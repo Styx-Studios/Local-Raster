@@ -2526,10 +2526,13 @@ cameraRaw	Color	カラー
 	Violet	紫
 	Reset	初期化
 	Large document: redrawing on the CPU	大きなドキュメント: CPU で再描画しています
+	Redrawing on the CPU	CPU で再描画しています
 	Redrawing	再描画中
 	This redraw took {seconds} s on the CPU.	この再描画は CPU で {seconds} 秒かかりました。
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	レイヤーの描画モード、不透明度、表示/非表示など、ドキュメント全体に関わる編集では全体が再描画されます。
-	The GPU compositor wasn't used: {reason}	GPU コンポジターは使用されませんでした: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	グラフィックドライバーが GPU での描画を準備できませんでした。ドキュメントの見た目は同じで、再描画が遅くなるだけです。
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	このグラフィックカードでは、ドキュメントは CPU で描画されます。見た目は同じで、再描画が遅くなるだけです。
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	このドキュメントには、GPU ではまだ描画できないものが使われています。見た目は同じで、再描画が遅くなるだけです。
 fontWeight	Thin	極細
 fontWeight	ExtraLight	特細
 fontWeight	Light	細字

@@ -2742,10 +2742,13 @@ cameraRaw	Roughness	Ruhet
 	Fuchsia	Fuksia
 	Violet	Fiolett
 	Large document: redrawing on the CPU	Stort dokument: tegner på nytt med CPU
+	Redrawing on the CPU	Tegner på nytt med CPU
 	Redrawing	Tegner på nytt
 	This redraw took {seconds} s on the CPU.	Denne gjentegningen tok {seconds} s på CPU-en.
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	Redigeringer som endrer hele dokumentet, for eksempel et lags blandingsmodus, dekkevne eller synlighet, tegner alt på nytt.
-	The GPU compositor wasn't used: {reason}	GPU-komposisjon ble ikke brukt: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Grafikkdriveren klarte ikke å klargjøre tegning på GPU-en. Dokumentet ser likt ut, det tegnes bare saktere på nytt.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Med dette grafikkortet tegnes dokumenter på CPU-en. De ser like ut, de tegnes bare saktere på nytt.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Dette dokumentet bruker noe GPU-en ikke kan tegne ennå. Det ser likt ut, det tegnes bare saktere på nytt.
 fontWeight	Thin	Tynn
 fontWeight	ExtraLight	Ekstra lett
 fontWeight	Light	Lett

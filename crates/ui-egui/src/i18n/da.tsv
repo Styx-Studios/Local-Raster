@@ -2742,10 +2742,13 @@ cameraRaw	Roughness	Ruhed
 	Fuchsia	Fuchsia
 	Violet	Violet
 	Large document: redrawing on the CPU	Stort dokument: gentegner på CPU'en
+	Redrawing on the CPU	Gentegner på CPU'en
 	Redrawing	Gentegner
 	This redraw took {seconds} s on the CPU.	Denne gentegning tog {seconds} s på CPU'en.
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	Redigeringer, der ændrer hele dokumentet, f.eks. et lags blandingsstilstand, opacitet eller synlighed, gentegner det hele.
-	The GPU compositor wasn't used: {reason}	GPU-sammensætteren blev ikke brugt: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Grafikdriveren kunne ikke gøre tegning på GPU'en klar. Dokumentet ser ens ud, det gentegnes bare langsommere.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Med dette grafikkort tegnes dokumenter på CPU'en. De ser ens ud, de gentegnes bare langsommere.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Dette dokument bruger noget, som GPU'en endnu ikke kan tegne. Det ser ens ud, det gentegnes bare langsommere.
 fontWeight	Thin	Tynd
 fontWeight	ExtraLight	Ekstra let
 fontWeight	Light	Let

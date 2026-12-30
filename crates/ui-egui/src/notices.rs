@@ -118,18 +118,22 @@ pub fn clipboard_unreadable(app: &mut LocalRasterApp) {
 
 /// A full refresh of document `doc` fell back to the CPU compositor (`reason`, the GPU's) and took
 /// `ms`. The canvas doesn't respond while it runs, so once per document say why it was slow and
-/// which edits will do it again (#1015).
+/// which edits will do it again (#1015); once for all of them where the reason is this computer's.
+/// What the driver said is in the log and in the status bar's tooltip, not here.
 pub fn slow_cpu_refresh(app: &mut LocalRasterApp, doc: u64, ms: f64, reason: Option<&crate::render_path::CpuReason>) {
-    if ms.is_nan() || ms < SLOW_CPU_REFRESH_MS || app.ui.slow_refresh_noticed.contains(&doc) {
+    use crate::render_path::CpuReason;
+    let of_this_computer = matches!(reason, Some(CpuReason::Adapter(_) | CpuReason::CompositorBuild(_)));
+    let noticed = if of_this_computer { 0 } else { doc };
+    if ms.is_nan() || ms < SLOW_CPU_REFRESH_MS || app.ui.slow_refresh_noticed.contains(&noticed) {
         return;
     }
-    app.ui.slow_refresh_noticed.push(doc);
+    app.ui.slow_refresh_noticed.push(noticed);
     let seconds = format!("{:.1}", ms / 1000.0);
     let mut lines = vec![
         crate::i18n::fmt(tl!("This redraw took {seconds} s on the CPU."), &[("seconds", &seconds)]),
         tl!("Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.").into(),
     ];
-    if let Some(&crate::render_path::CpuReason::OverBudget { needed, budget }) = reason {
+    if let Some(&CpuReason::OverBudget { needed, budget }) = reason {
         if needed > budget {
             lines.push(crate::i18n::fmt(
                 tl!("Its layers need {needed} of GPU memory; the budget leaves them {budget}."),
@@ -140,10 +144,27 @@ pub fn slow_cpu_refresh(app: &mut LocalRasterApp, doc: u64, ms: f64, reason: Opt
             tl!("Set GPU Memory in Preferences › Performance to what your graphics card can hold, at most 3/8 of its memory. Automatic follows Memory Usage, within a quarter of this computer's memory and 3/8 of the card's, and doesn't count the document against a card whose memory is known. The status bar shows GPU Memory Full while they don't fit.")
                 .into(),
         );
-    } else if let Some(r) = reason {
-        lines.push(crate::i18n::fmt(tl!("The GPU compositor wasn't used: {reason}"), &[("reason", &r.to_string())]));
     }
-    post(app, tl!("Large document: redrawing on the CPU"), lines, false, None);
+    let why = match reason {
+        Some(CpuReason::CompositorBuild(_)) => {
+            Some(tl!("The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw."))
+        }
+        Some(CpuReason::Adapter(_)) => Some(tl!("On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.")),
+        Some(CpuReason::Unsupported(_)) => Some(tl!("This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.")),
+        _ => None,
+    };
+    lines.extend(why.map(str::to_owned));
+    let too_large = matches!(reason, None | Some(CpuReason::OverBudget { .. } | CpuReason::CanvasTooLarge { .. }));
+    post(app, if too_large { tl!("Large document: redrawing on the CPU") } else { tl!("Redrawing on the CPU") }, lines, false, None);
+}
+
+/// Esc closes the newest notice, as its × does. Whether there was one.
+pub fn dismiss_newest(app: &mut LocalRasterApp) -> bool {
+    let newest = app.ui.notices.last().map(|notice| notice.id);
+    if let Some(id) = newest {
+        dismiss(app, id);
+    }
+    newest.is_some()
 }
 
 fn dismiss(app: &mut LocalRasterApp, id: u64) {
@@ -426,8 +447,39 @@ mod tests {
         slow_cpu_refresh(&mut app, 2, 3_000.0, Some(&crate::render_path::CpuReason::Unsupported("Blend If on `Overlay` (composited on the CPU)".into())));
         assert_eq!(app.ui.notices.len(), 2);
         let text = app.ui.notices[1].lines.join(" ");
-        assert!(text.contains("Blend If on `Overlay`"), "{text}");
+        assert!(text.contains("uses something the GPU can't draw yet"), "{text}");
         assert!(!text.contains("Memory usage"), "the budget hint is only for the budget fallback: {text}");
+    }
+
+    /// A 400 × 300 document was called large when the driver refused the compositor, with the driver's own words under it.
+    #[test]
+    fn a_slow_refresh_says_what_the_person_can_use() {
+        use crate::render_path::CpuReason;
+        const LARGE: &str = "Large document: redrawing on the CPU";
+        const SMALL: &str = "Redrawing on the CPU";
+        let driver = "In Device::create_render_pipeline, FXC error X3507 in C:\\Dev\\pc_compose";
+        for (reason, title, why) in [
+            (None, LARGE, None),
+            (Some(CpuReason::CanvasTooLarge { bytes: 2, budget: 1 }), LARGE, None),
+            (Some(CpuReason::CompositorBuild(driver.into())), SMALL, Some("graphics driver couldn't prepare")),
+            (Some(CpuReason::Adapter("with DirectX 12 on Intel graphics")), SMALL, Some("On this graphics card")),
+            (Some(CpuReason::Unsupported("Blend If on `Overlay`".into())), SMALL, Some("can't draw yet")),
+            // The question of `gpu_status` says these.
+            (Some(CpuReason::DeviceLost(driver.into())), SMALL, None),
+            (Some(CpuReason::GpuError(driver.into())), SMALL, None),
+        ] {
+            let mut app = LocalRasterApp::new(Session::new(), Services::default());
+            slow_cpu_refresh(&mut app, 1, 8_000.0, reason.as_ref());
+            slow_cpu_refresh(&mut app, 2, 8_000.0, reason.as_ref());
+            let of_this_computer = matches!(reason, Some(CpuReason::CompositorBuild(_) | CpuReason::Adapter(_)));
+            assert_eq!(app.ui.notices.len(), if of_this_computer { 1 } else { 2 }, "{reason:?}");
+            let notice = &app.ui.notices[0];
+            assert_eq!(notice.title, title, "{reason:?}");
+            assert_eq!(notice.lines.len(), 2 + usize::from(why.is_some()), "{notice:?}");
+            let text = notice.lines.join(" ");
+            assert!(why.is_none_or(|why| text.contains(why)), "{text}");
+            assert!(!["X3507", "create_render_pipeline", "pc_compose", "DirectX", "Blend If"].iter().any(|word| text.contains(word)), "{text}");
+        }
     }
 
     #[test]

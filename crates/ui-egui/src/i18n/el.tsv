@@ -3547,6 +3547,7 @@ cameraRaw	Yellow	Κίτρινο
 	Impressionist	Ιμπρεσιονιστικό
 	Knockout	Διάτρηση
 	Large document: redrawing on the CPU	Μεγάλο έγγραφο: επανασχεδίαση στη CPU
+	Redrawing on the CPU	Επανασχεδίαση στη CPU
 	Redrawing	Επανασχεδίαση
 	Median…	Διάμεσος…
 	Move	Μετακίνηση
@@ -3564,7 +3565,9 @@ cameraRaw	Yellow	Κίτρινο
 	Shift	Shift
 	Show/Hide All Panels	Εμφάνιση/απόκρυψη όλων των πλαισίων
 	Show/Hide Panels	Εμφάνιση/απόκρυψη πλαισίων
-	The GPU compositor wasn't used: {reason}	Η σύνθεση μέσω GPU δεν χρησιμοποιήθηκε: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Το πρόγραμμα οδήγησης γραφικών δεν μπόρεσε να προετοιμάσει τη σχεδίαση στη GPU. Το έγγραφο φαίνεται το ίδιο, απλώς επανασχεδιάζεται πιο αργά.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Με αυτήν την κάρτα γραφικών τα έγγραφα σχεδιάζονται στη CPU. Φαίνονται ίδια, απλώς επανασχεδιάζονται πιο αργά.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Αυτό το έγγραφο χρησιμοποιεί κάτι που η GPU δεν μπορεί ακόμη να σχεδιάσει. Φαίνεται το ίδιο, απλώς επανασχεδιάζεται πιο αργά.
 	This redraw took {seconds} s on the CPU.	Αυτή η επανασχεδίαση διήρκεσε {seconds} s στη CPU.
 	Unavailable in this color mode	Μη διαθέσιμο σε αυτή τη χρωματική λειτουργία
 	Use File › Open, or paste a copied image with {paste}.	Χρησιμοποιήστε Αρχείο › Άνοιγμα ή επικολλήστε μια αντιγραμμένη εικόνα με {paste}.

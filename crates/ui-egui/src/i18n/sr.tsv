@@ -2972,9 +2972,12 @@ cameraRaw	Blending	Stapanje
 	Fuchsia	Fuksija
 	Violet	Ljubičasta
 	Large document: redrawing on the CPU	Veliki dokument: ponovno iscrtavanje procesorom
+	Redrawing on the CPU	Ponovno iscrtavanje procesorom
 	This redraw took {seconds} s on the CPU.	Ovo iscrtavanje je trajalo {seconds} s na procesoru.
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	Izmene koje menjaju ceo dokument, kao što su režim stapanja, neprozirnost ili vidljivost sloja, ponovo iscrtavaju ceo dokument.
-	The GPU compositor wasn't used: {reason}	GPU kompozitor nije korišćen: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Grafički drajver nije uspeo da pripremi crtanje na GPU-u. Dokument izgleda isto, samo se sporije ponovo crta.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Sa ovom grafičkom karticom dokumenti se crtaju na CPU-u. Izgledaju isto, samo se sporije ponovo crtaju.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Ovaj dokument koristi nešto što GPU još ne ume da nacrta. Izgleda isto, samo se sporije ponovo crta.
 fontWeight	Thin	Tanko
 fontWeight	ExtraLight	Ekstra lagano
 fontWeight	Light	Lagano

@@ -3392,6 +3392,7 @@ cameraRaw	Yellow	Sárga
 	Label	Címke
 	Lanczos (sharp)	Lanczos (éles)
 	Large document: redrawing on the CPU	Nagy dokumentum: újrarajzolás a CPU-n
+	Redrawing on the CPU	Újrarajzolás a CPU-n
 	Large tabs	Nagy lapfülek
 	Lasso Tool	Lasszó
 	Layer Comp	Rétegkompozíció
@@ -3673,7 +3674,9 @@ cameraRaw	Yellow	Sárga
 	Text file	Szövegfájl
 	The canvas is shown as sRGB. Choose a monitor profile in Edit › Color Settings.	A vászon sRGB-ként jelenik meg. Monitorprofilt itt választhatsz: Szerkesztés › Színbeállítások.
 	The canvas on {display} is shown as sRGB. Choose a monitor profile in Edit › Color Settings.	A vászon sRGB-ként jelenik meg ezen a kijelzőn: {display}. Monitorprofilt itt választhatsz: Szerkesztés › Színbeállítások.
-	The GPU compositor wasn't used: {reason}	A GPU-s képösszeállító nem volt használatban: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	A grafikus illesztőprogram nem tudta előkészíteni a GPU-s rajzolást. A dokumentum ugyanúgy néz ki, csak lassabban rajzolódik újra.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Ezzel a grafikus kártyával a dokumentumokat a CPU rajzolja. Ugyanúgy néznek ki, csak lassabban rajzolódnak újra.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Ez a dokumentum olyasmit használ, amit a GPU még nem tud megrajzolni. Ugyanúgy néz ki, csak lassabban rajzolódik újra.
 	This redraw took {seconds} s on the CPU.	Az újrarajzolás ideje a CPU-n: {seconds} s.
 	This session: {reason}	Ebben a munkamenetben: {reason}
 	Tiny	Apró

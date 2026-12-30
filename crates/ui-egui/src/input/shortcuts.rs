@@ -839,7 +839,7 @@ fn handle_registry_and_tool_keys(app: &mut LocalRasterApp, ctx: &egui::Context, 
     false
 }
 
-/// Esc (leave full screen, else deselect), the tool-letter keys, Page/Home/End scrolling and the
+/// Esc (close a notice, else leave full screen, else deselect), the tool-letter keys, Page/Home/End scrolling and the
 /// opacity keys. Runs last, so every state that owns Esc has already had its chance.
 fn handle_escape_and_view_keys(app: &mut LocalRasterApp, ctx: &egui::Context) {
     let pressed = |k: Key| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, k));
@@ -861,6 +861,11 @@ fn handle_escape_and_view_keys(app: &mut LocalRasterApp, ctx: &egui::Context) {
         || app.distort.gallery.is_some()
         || ctx.any_popup_open()
         || crate::app_menus::tool_flyout_open(ctx);
+    // A notice covers what is under it, so it goes first.
+    if !esc_taken && !app.ui.notices.is_empty() && pressed(Key::Escape) {
+        crate::notices::dismiss_newest(app);
+        return;
+    }
     // Both full screen modes (with and without the menu bar) return to Standard, as in Photoshop
     // (#4116), through the menu command so the window and the Screen Mode check follow.
     if !esc_taken && app.ui.view.screen_mode != "standard" && pressed(Key::Escape) {

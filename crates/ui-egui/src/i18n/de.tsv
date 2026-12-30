@@ -2589,10 +2589,13 @@ layerLabel	No Color	Keine Farbe
 	Fuchsia	Fuchsia
 	Violet	Violett
 	Large document: redrawing on the CPU	Großes Dokument: Neuzeichnen auf der CPU
+	Redrawing on the CPU	Neuzeichnen auf der CPU
 	Redrawing	Neuzeichnen
 	This redraw took {seconds} s on the CPU.	Dieses Neuzeichnen auf der CPU dauerte {seconds} s.
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	Änderungen, die das ganze Dokument betreffen, etwa Füllmethode, Deckkraft oder Sichtbarkeit einer Ebene, zeichnen es vollständig neu.
-	The GPU compositor wasn't used: {reason}	Der GPU-Compositor wurde nicht verwendet: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Der Grafiktreiber konnte das Zeichnen auf der GPU nicht vorbereiten. Das Dokument sieht gleich aus, wird nur langsamer neu gezeichnet.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Mit dieser Grafikkarte werden Dokumente auf der CPU gezeichnet. Sie sehen gleich aus, werden nur langsamer neu gezeichnet.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Dieses Dokument verwendet etwas, das die GPU noch nicht zeichnen kann. Es sieht gleich aus, wird nur langsamer neu gezeichnet.
 cameraRaw	Light	Licht
 fontWeight	Thin	Haarfein
 fontWeight	ExtraLight	Extraleicht

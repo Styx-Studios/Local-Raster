@@ -2529,10 +2529,13 @@ layerLabel	No Color	Geen kleur
 	Fuchsia	Fuchsia
 	Violet	Violet
 	Large document: redrawing on the CPU	Groot document: opnieuw tekenen op de CPU
+	Redrawing on the CPU	Opnieuw tekenen op de CPU
 	Redrawing	Opnieuw tekenen
 	This redraw took {seconds} s on the CPU.	Opnieuw tekenen duurde {seconds} s op de CPU.
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	Bewerkingen die het hele document veranderen, zoals de overvloeimodus, dekking of zichtbaarheid van een laag, tekenen alles opnieuw.
-	The GPU compositor wasn't used: {reason}	De GPU-compositor is niet gebruikt: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Het grafische stuurprogramma kon het tekenen op de GPU niet voorbereiden. Het document ziet er hetzelfde uit, het wordt alleen langzamer opnieuw getekend.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Met deze grafische kaart worden documenten op de CPU getekend. Ze zien er hetzelfde uit, ze worden alleen langzamer opnieuw getekend.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Dit document gebruikt iets wat de GPU nog niet kan tekenen. Het ziet er hetzelfde uit, het wordt alleen langzamer opnieuw getekend.
 cameraRaw	Light	Licht
 fontWeight	Thin	Dun
 fontWeight	ExtraLight	Extra mager

@@ -2818,10 +2818,13 @@ cameraRaw	Roughness	Неровность
 	Fuchsia	Фуксия
 	Violet	Фиолетовый
 	Large document: redrawing on the CPU	Большой документ: перерисовка на CPU
+	Redrawing on the CPU	Перерисовка на CPU
 	Redrawing	Перерисовка
 	This redraw took {seconds} s on the CPU.	Эта перерисовка на CPU заняла {seconds} с.
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	Правки, затрагивающие весь документ, например режим наложения, непрозрачность или видимость слоя, перерисовывают его целиком.
-	The GPU compositor wasn't used: {reason}	Компоновщик GPU не использовался: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Графический драйвер не смог подготовить отрисовку на GPU. Документ выглядит так же, только перерисовывается медленнее.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	С этой видеокартой документы отрисовываются на CPU. Они выглядят так же, только перерисовываются медленнее.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	В этом документе есть то, что GPU пока не умеет отрисовывать. Он выглядит так же, только перерисовывается медленнее.
 fontWeight	Thin	Тонкий
 fontWeight	ExtraLight	Сверхтонкий
 fontWeight	Light	Лёгкий

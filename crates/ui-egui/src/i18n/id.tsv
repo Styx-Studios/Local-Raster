@@ -2964,10 +2964,13 @@ cameraRaw	Blending	Pembauran
 	Fuchsia	Fuksia
 	Violet	Ungu
 	Large document: redrawing on the CPU	Dokumen besar: menggambar ulang di CPU
+	Redrawing on the CPU	Menggambar ulang di CPU
 	Redrawing	Menggambar ulang
 	This redraw took {seconds} s on the CPU.	Penggambaran ulang di CPU ini memakan waktu {seconds} dtk.
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	Suntingan yang mengubah seluruh dokumen, seperti mode campuran, opasitas, atau visibilitas layer, menggambar ulang semuanya.
-	The GPU compositor wasn't used: {reason}	Kompositor GPU tidak digunakan: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Driver grafis tidak dapat menyiapkan penggambaran di GPU. Dokumen terlihat sama, hanya lebih lambat digambar ulang.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Dengan kartu grafis ini, dokumen digambar di CPU. Tampilannya sama, hanya lebih lambat digambar ulang.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Dokumen ini memakai sesuatu yang belum bisa digambar GPU. Tampilannya sama, hanya lebih lambat digambar ulang.
 fontWeight	Thin	Sangat Tipis
 fontWeight	ExtraLight	Ekstra Tipis
 fontWeight	Light	Tipis

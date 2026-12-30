@@ -2611,10 +2611,13 @@ cameraRaw	Amount	Quantità
 	Fuchsia	Fucsia
 	Violet	Viola
 	Large document: redrawing on the CPU	Documento grande: ridisegno sulla CPU
+	Redrawing on the CPU	Ridisegno sulla CPU
 	Redrawing	Ridisegno
 	This redraw took {seconds} s on the CPU.	Questo ridisegno sulla CPU ha richiesto {seconds} s.
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	Le modifiche che cambiano tutto il documento, come metodo di fusione, opacità o visibilità di un livello, lo ridisegnano per intero.
-	The GPU compositor wasn't used: {reason}	Il compositore GPU non è stato usato: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Il driver grafico non è riuscito a preparare il disegno sulla GPU. Il documento ha lo stesso aspetto, è solo più lento da ridisegnare.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Con questa scheda grafica i documenti vengono disegnati sulla CPU. Hanno lo stesso aspetto, sono solo più lenti da ridisegnare.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Questo documento usa qualcosa che la GPU non sa ancora disegnare. Ha lo stesso aspetto, è solo più lento da ridisegnare.
 fontWeight	Thin	Sottile
 fontWeight	ExtraLight	Extraleggero
 fontWeight	Light	Leggero

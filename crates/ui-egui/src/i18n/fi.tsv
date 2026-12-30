@@ -2743,10 +2743,13 @@ cameraRaw	Roughness	Karheus
 	Fuchsia	Fuksia
 	Violet	Violetti
 	Large document: redrawing on the CPU	Suuri asiakirja: uudelleenpiirto suorittimella
+	Redrawing on the CPU	Uudelleenpiirto suorittimella
 	Redrawing	Piirretään uudelleen
 	This redraw took {seconds} s on the CPU.	Tämä uudelleenpiirto kesti {seconds} s suorittimella.
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	Koko asiakirjaa muuttavat muokkaukset, kuten tason sekoitustila, peittävyys tai näkyvyys, piirtävät sen kokonaan uudelleen.
-	The GPU compositor wasn't used: {reason}	GPU-koostinta ei käytetty: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Näytönohjaimen ajuri ei pystynyt valmistelemaan piirtoa GPU:lla. Asiakirja näyttää samalta, sen uudelleenpiirto on vain hitaampaa.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Tällä näytönohjaimella asiakirjat piirretään suorittimella. Ne näyttävät samalta, niiden uudelleenpiirto on vain hitaampaa.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Tämä asiakirja käyttää jotakin, mitä GPU ei vielä osaa piirtää. Se näyttää samalta, sen uudelleenpiirto on vain hitaampaa.
 fontWeight	Thin	Ohut
 fontWeight	ExtraLight	Erittäin kevyt
 fontWeight	Light	Kevyt

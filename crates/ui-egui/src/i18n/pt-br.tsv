@@ -2972,10 +2972,13 @@ cameraRaw	Whites	Brancos
 	Fuchsia	Fúcsia
 	Violet	Violeta
 	Large document: redrawing on the CPU	Documento grande: redesenhando na CPU
+	Redrawing on the CPU	Redesenhando na CPU
 	Redrawing	Redesenhando
 	This redraw took {seconds} s on the CPU.	Este redesenho na CPU levou {seconds} s.
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	Edições que mudam o documento inteiro, como modo de mesclagem, opacidade ou visibilidade de uma camada, redesenham tudo.
-	The GPU compositor wasn't used: {reason}	O compositor de GPU não foi usado: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	O driver de vídeo não conseguiu preparar o desenho na GPU. O documento fica igual, só demora mais para redesenhar.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Com esta placa de vídeo, os documentos são desenhados na CPU. Ficam iguais, só demoram mais para redesenhar.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Este documento usa algo que a GPU ainda não desenha. Ele fica igual, só demora mais para redesenhar.
 fontWeight	Thin	Fina
 fontWeight	ExtraLight	Extrafina
 fontWeight	Light	Leve

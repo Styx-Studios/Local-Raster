@@ -2565,10 +2565,13 @@ cameraRaw	Amount	Cantidad
 	Violet	Violeta
 	Reset	Restaurar
 	Large document: redrawing on the CPU	Documento grande: redibujando en la CPU
+	Redrawing on the CPU	Redibujando en la CPU
 	Redrawing	Redibujando
 	This redraw took {seconds} s on the CPU.	Este redibujado en la CPU tardó {seconds} s.
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	Las ediciones que cambian todo el documento, como el modo de fusión, la opacidad o la visibilidad de una capa, lo redibujan por completo.
-	The GPU compositor wasn't used: {reason}	No se usó el compositor de GPU: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	El controlador de gráficos no pudo preparar el dibujo en la GPU. El documento se ve igual, solo tarda más en redibujarse.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Con esta tarjeta gráfica, los documentos se dibujan en la CPU. Se ven igual, solo tardan más en redibujarse.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Este documento usa algo que la GPU todavía no puede dibujar. Se ve igual, solo tarda más en redibujarse.
 fontWeight	Thin	Ultrafina
 fontWeight	ExtraLight	Extrafina
 fontWeight	Light	Fina

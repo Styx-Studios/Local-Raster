@@ -2583,10 +2583,13 @@ cameraRaw	Blending	混合
 	Violet	紫罗兰色
 	Reset	复位
 	Large document: redrawing on the CPU	大型文档：正在用 CPU 重绘
+	Redrawing on the CPU	正在用 CPU 重绘
 	Redrawing	正在重绘
 	This redraw took {seconds} s on the CPU.	此次 CPU 重绘耗时 {seconds} 秒。
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	更改整个文档的编辑（如图层的混合模式、不透明度或可见性）会重绘整个文档。
-	The GPU compositor wasn't used: {reason}	未使用 GPU 合成器：{reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	显卡驱动程序无法准备 GPU 绘制。文档看起来一样，只是重绘较慢。
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	使用此显卡时，文档在 CPU 上绘制。看起来一样，只是重绘较慢。
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	此文档使用了 GPU 尚无法绘制的内容。看起来一样，只是重绘较慢。
 fontWeight	Thin	极细
 fontWeight	ExtraLight	特细
 fontWeight	Light	细体

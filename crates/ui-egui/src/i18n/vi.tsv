@@ -2253,6 +2253,7 @@ layers	Fill:	Độ tô:
 	Install Plug-in…	Cài plug-in…
 	Labels	Nhãn
 	Large document: redrawing on the CPU	Tài liệu lớn: đang vẽ lại trên CPU
+	Redrawing on the CPU	Đang vẽ lại trên CPU
 	Redrawing	Đang vẽ lại
 	Layer deleted, but confirmation preference could not be saved: {error}	Đã xóa lớp, nhưng không lưu được tùy chọn xác nhận: {error}
 	Layer From Background…	Lớp từ nền…
@@ -2289,7 +2290,9 @@ layers	Fill:	Độ tô:
 	Sync with system	Đồng bộ với hệ thống
 	The document is closed	Tài liệu đã đóng
 	The document or selected layers changed. Please request deletion again.	Tài liệu hoặc các lớp đã chọn đã thay đổi. Hãy yêu cầu xóa lại.
-	The GPU compositor wasn't used: {reason}	Không dùng bộ tổng hợp GPU: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Trình điều khiển đồ họa không chuẩn bị được việc vẽ trên GPU. Tài liệu trông vẫn như cũ, chỉ vẽ lại chậm hơn.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Với card đồ họa này, tài liệu được vẽ trên CPU. Chúng trông vẫn như cũ, chỉ vẽ lại chậm hơn.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Tài liệu này dùng thứ mà GPU chưa vẽ được. Tài liệu trông vẫn như cũ, chỉ vẽ lại chậm hơn.
 	This redraw took {seconds} s on the CPU.	Lần vẽ lại này mất {seconds} s trên CPU.
 	Transform Symmetry	Biến đổi đối xứng
 	Unlink Layer Mask	Bỏ liên kết mặt nạ lớp

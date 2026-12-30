@@ -2959,10 +2959,13 @@ cameraRaw	Blending	Fusion
 	Fuchsia	Fuchsia
 	Violet	Violet
 	Large document: redrawing on the CPU	Document volumineux : redessin sur le CPU
+	Redrawing on the CPU	Redessin sur le CPU
 	Redrawing	Redessin
 	This redraw took {seconds} s on the CPU.	Ce redessin sur le CPU a pris {seconds} s.
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	Les modifications qui touchent tout le document, comme le mode de fusion, l'opacité ou la visibilité d'un calque, le redessinent entièrement.
-	The GPU compositor wasn't used: {reason}	Le compositeur GPU n'a pas été utilisé : {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Le pilote graphique n'a pas pu préparer le dessin sur le GPU. Le document a le même aspect, il est seulement plus lent à redessiner.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Avec cette carte graphique, les documents sont dessinés sur le CPU. Ils ont le même aspect, ils sont seulement plus lents à redessiner.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Ce document utilise quelque chose que le GPU ne sait pas encore dessiner. Il a le même aspect, il est seulement plus lent à redessiner.
 fontWeight	Thin	Ultrafin
 fontWeight	ExtraLight	Extrafin
 fontWeight	Light	Maigre

@@ -3584,10 +3584,13 @@ cameraRaw	Roughness	Chropowatość
 	Indigo	Indygo
 	Fuchsia	Fuksja
 	Large document: redrawing on the CPU	Duży dokument: odświeżanie na CPU
+	Redrawing on the CPU	Odświeżanie na CPU
 	Redrawing	Odświeżanie
 	This redraw took {seconds} s on the CPU.	To odświeżenie na CPU trwało {seconds} s.
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	Zmiany obejmujące cały dokument, takie jak tryb mieszania, krycie lub widoczność warstwy, odświeżają go w całości.
-	The GPU compositor wasn't used: {reason}	Kompozytor GPU nie został użyty: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Sterownik karty graficznej nie zdołał przygotować rysowania na GPU. Dokument wygląda tak samo, tylko wolniej się przerysowuje.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Z tą kartą graficzną dokumenty są rysowane na CPU. Wyglądają tak samo, tylko wolniej się przerysowują.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	Ten dokument używa czegoś, czego GPU jeszcze nie potrafi narysować. Wygląda tak samo, tylko wolniej się przerysowuje.
 	Pattern Stamp Tool	Narzędzie Pieczątka wzoru
 	Impressionist	Impresjonistyczny
 	Rotate View Tool	Narzędzie Obróć widok

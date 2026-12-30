@@ -2777,10 +2777,13 @@ cameraRaw	Roughness	Шорсткість
 	Fuchsia	Фуксія
 	Violet	Фіалковий
 	Large document: redrawing on the CPU	Великий документ: перемальовування на CPU
+	Redrawing on the CPU	Перемальовування на CPU
 	Redrawing	Перемальовування
 	This redraw took {seconds} s on the CPU.	Це перемальовування на CPU тривало {seconds} с.
 	Edits that change the whole document, such as a layer's blend mode, opacity or visibility, redraw all of it.	Зміни, що впливають на весь документ, як-от режим накладання, непрозорість чи видимість шару, перемальовують його повністю.
-	The GPU compositor wasn't used: {reason}	Компонувальник GPU не використовувався: {reason}
+	The graphics driver couldn't prepare the GPU drawing. The document looks the same, only slower to redraw.	Графічний драйвер не зміг підготувати малювання на GPU. Документ виглядає так само, лише перемальовується повільніше.
+	On this graphics card, documents are drawn on the CPU. They look the same, only slower to redraw.	Із цією відеокартою документи малюються на CPU. Вони виглядають так само, лише перемальовуються повільніше.
+	This document uses something the GPU can't draw yet. It looks the same, only slower to redraw.	У цьому документі є те, що GPU ще не вміє малювати. Він виглядає так само, лише перемальовується повільніше.
 fontWeight	Thin	Тонкий
 fontWeight	ExtraLight	Екстралегкий
 fontWeight	Light	Легкий
