@@ -296,6 +296,31 @@ fn external_clipboard_enables_and_centres_paste() {
     assert!(!crate::menus::is_enabled(&plain, "edit.paste"));
 }
 
+/// Paste Into and Paste Outside take the image copied last, in another app too, like the other pastes.
+#[test]
+fn paste_into_and_outside_take_the_os_clipboard_image() {
+    for id in ["edit.pasteSpecial.pasteInto", "edit.pasteSpecial.pasteOutside"] {
+        let (os, reads) = (OsClip::default(), Arc::default());
+        let mut app = app_with_os_clipboard(&os, &reads);
+        assert!(!crate::menus::is_enabled(&app, id), "{id} needs a selection");
+        app.run("select.rect", serde_json::json!({"x": 20, "y": 20, "width": 8, "height": 8})).unwrap();
+        assert!(crate::menus::is_enabled(&app, id), "{id} can't tell what the clipboard holds without reading it");
+        assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let layers = app.session.active().unwrap().doc.layer_count();
+        assert_eq!(crate::menus::invoke(&mut app, &egui::Context::default(), id, serde_json::json!({})).unwrap()["pasted"], serde_json::json!(false));
+        assert_eq!(app.session.active().unwrap().doc.layer_count(), layers, "{id}: nothing to paste");
+        app.run("edit.fill", serde_json::json!({"color": "#0000ff"})).unwrap();
+        app.run("edit.copy", serde_json::json!({})).unwrap();
+        *os.lock().unwrap() = Some((4, 4, [255u8, 0, 0, 255].repeat(16)));
+        crate::menus::invoke(&mut app, &egui::Context::default(), id, serde_json::json!({})).unwrap();
+        let st = app.session.active().unwrap();
+        assert_eq!(st.doc.layer_count(), layers + 1, "{id}");
+        let pasted = st.doc.layer(st.active_layer.unwrap()).unwrap();
+        assert!(pasted.mask.is_some(), "{id}: masked by the selection");
+        assert_eq!(pasted.surface().unwrap().rgba(24, 24), [1.0, 0.0, 0.0, 1.0], "{id}: the image from the other app, centred on the selection");
+    }
+}
+
 /// #368: an image copied in another app opens as a document of its own, from File › New
 /// from Clipboard or from Paste with nothing open.
 #[test]

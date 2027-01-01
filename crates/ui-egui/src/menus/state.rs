@@ -84,9 +84,14 @@ pub fn is_enabled(app: &LocalRasterApp, id: &str) -> bool {
         "edit.paste" | "select.all" if app.ui.text_edit.is_some() => true,
         // An image copied in another app can only be seen by reading the OS clipboard, which happens
         // on an explicit paste: with a clipboard service these stay enabled. Paste and New from
-        // Clipboard need no document (with none open, Paste makes one); Paste in Place does.
+        // Clipboard need no document (with none open, Paste makes one); Paste in Place does, and Paste
+        // Into and Paste Outside need a selection in it.
         "edit.paste" | "file.newFromClipboard" => app.session.is_enabled(id) || app.services.clipboard_get_image.is_some(),
         "edit.pasteSpecial.pasteInPlace" => app.session.is_enabled(id) || (app.services.clipboard_get_image.is_some() && app.session.active().is_some()),
+        "edit.pasteSpecial.pasteInto" | "edit.pasteSpecial.pasteOutside" => {
+            app.session.is_enabled(id)
+                || (app.services.clipboard_get_image.is_some() && app.session.active().is_some_and(|st| st.doc.selection.is_some()))
+        }
         "select.selectAndMask" => app.session.is_enabled("select.refineEdge"),
         "type.editText" => app
             .session

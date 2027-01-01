@@ -84,7 +84,7 @@ impl LocalRasterApp {
         }
         let t0 = gpu_canvas::now_ms();
         // The OS clipboard is read only on an explicit paste, never in the background (privacy, CPU).
-        let pastes = matches!(id, "edit.paste" | "edit.pasteSpecial.pasteInPlace" | "file.newFromClipboard");
+        let pastes = id == "edit.paste" || id.starts_with("edit.pasteSpecial.") || id == "file.newFromClipboard";
         if pastes {
             if !clip_read {
                 self.import_os_clipboard()?;
