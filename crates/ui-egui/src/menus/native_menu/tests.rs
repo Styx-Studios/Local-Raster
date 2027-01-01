@@ -312,6 +312,35 @@ fn every_paste_key_equivalent_pastes() {
     }
 }
 
+/// AppKit sends a held ⌘V as more key-downs, marked as repeats: still one paste, and the next ⌘V is
+/// another. A held ⌘R goes on running its command, as without the Mac menu.
+#[test]
+fn a_held_paste_key_equivalent_pastes_once() {
+    let mut app = app(true);
+    let ctx = egui::Context::default();
+    app.run("select.rect", json!({"x": 0, "y": 0, "width": 8, "height": 4})).unwrap();
+    app.run("edit.copy", json!({})).unwrap();
+    let layers = |app: &LocalRasterApp| app.session.active().unwrap().doc.layer_count();
+    let (before, rulers) = (layers(&app), app.ui.extras.rulers);
+    let chord = |keys: &str| Chord::parse(keys).unwrap();
+    let send = |app: &mut LocalRasterApp, events: Vec<Event>| {
+        app.services.native_menu = Some(NativeMenu::new(Box::new(Fake { synced: Default::default(), events })));
+        let mut raw = egui::RawInput::default();
+        eframe::App::raw_input_hook(app, &ctx, &mut raw);
+        frame(&ctx, raw, |ui| {
+            run(app, ui.ctx());
+            crate::shortcuts::handle(app, ui.ctx());
+        });
+    };
+    send(&mut app, vec![Event::Key(chord("Cmd+V")), Event::KeyRepeat(chord("Cmd+V"))]);
+    send(&mut app, vec![Event::KeyRepeat(chord("Cmd+V"))]);
+    assert_eq!(layers(&app), before + 1, "held");
+    send(&mut app, vec![Event::Key(chord("Cmd+V"))]);
+    assert_eq!(layers(&app), before + 2, "the next one");
+    send(&mut app, vec![Event::Key(chord("Cmd+R")), Event::KeyRepeat(chord("Cmd+R"))]);
+    assert_eq!(app.ui.extras.rulers, rulers, "⌘R ran twice");
+}
+
 #[test]
 fn clicks_run_the_command_and_resync() {
     let synced = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));

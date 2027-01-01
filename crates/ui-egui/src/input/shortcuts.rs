@@ -293,7 +293,8 @@ fn paste_down_id(forwarded: bool) -> egui::Id {
 /// Follows the paste key from its press to its release, in `down` ([`paste_down_id`]). egui marks
 /// repeats only once it has the input, so the main window's are not marked yet here; and it goes by
 /// the keys it believes down, where the press a clipboard event became stays (its release never
-/// comes): that would take the next real press for a repeat. Events from a panel's window come marked.
+/// comes): that would take the next real press for a repeat. Events from a panel's window and from the
+/// Mac menu come marked.
 fn paste_key(ctx: &egui::Context, down: egui::Id, e: &egui::Event) -> Option<PasteKey> {
     match *e {
         egui::Event::Key { key, pressed: true, repeat, modifiers, .. } => {

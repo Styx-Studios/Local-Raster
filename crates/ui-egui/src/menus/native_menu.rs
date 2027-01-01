@@ -632,6 +632,8 @@ pub enum Event {
     Click(String),
     /// A key equivalent was pressed: the shortcut, to be handled as the key press it was.
     Key(Chord),
+    /// The system repeated a key equivalent that is held down.
+    KeyRepeat(Chord),
 }
 
 /// A platform's native menu bar (the desktop app implements it for macOS with muda).
@@ -666,12 +668,18 @@ impl NativeMenu {
     /// AppKit takes only the key-down. winit still delivers the key-up, but egui-winit drops it: it
     /// releases only the keys whose press it saw. So a key equivalent adds its press and its release
     /// together; without the release the key stays down for egui, and the next ⌘V is a repeat of this
-    /// one for [`crate::shortcuts::clipboard_keys`]. A release never pastes (#1638).
+    /// one for [`crate::shortcuts::clipboard_keys`]. A release never pastes (#1638). That each is released
+    /// at once also hides which are repeats, so those come marked: a held ⌘V is one paste.
     pub fn raw_input(&mut self, raw: &mut egui::RawInput) {
         for e in self.backend.drain() {
+            let repeated = matches!(e, Event::KeyRepeat(_));
             match e {
-                Event::Key(chord) => {
-                    raw.events.extend([true, false].into_iter().filter_map(|pressed| chord.key_event(pressed)));
+                Event::Key(chord) | Event::KeyRepeat(chord) => {
+                    let mut press = chord.key_event(true);
+                    if let Some(egui::Event::Key { repeat, .. }) = &mut press {
+                        *repeat = repeated;
+                    }
+                    raw.events.extend(press.into_iter().chain(chord.key_event(false)));
                 }
                 Event::Click(id) => self.clicks.push(id),
             }
