@@ -284,16 +284,22 @@ enum PasteKey {
     Release,
 }
 
-/// Follows the paste key from its press to its release. egui marks repeats only once it has the
-/// input, and by the keys it believes down, where the press a clipboard event became stays (its
-/// release never comes): that would take the next real press for a repeat.
-fn paste_key(ctx: &egui::Context, e: &egui::Event) -> Option<PasteKey> {
-    let down = egui::Id::unique("pc-paste-key-down");
+/// Where the paste key that is down is kept: the main window's, and the floating panels' own
+/// windows' (`forwarded`), which say nothing when they lose the keyboard ([`handle`] clears it).
+fn paste_down_id(forwarded: bool) -> egui::Id {
+    egui::Id::unique("pc-paste-key-down").with(forwarded)
+}
+
+/// Follows the paste key from its press to its release, in `down` ([`paste_down_id`]). egui marks
+/// repeats only once it has the input, so the main window's are not marked yet here; and it goes by
+/// the keys it believes down, where the press a clipboard event became stays (its release never
+/// comes): that would take the next real press for a repeat. Events from a panel's window come marked.
+fn paste_key(ctx: &egui::Context, down: egui::Id, e: &egui::Event) -> Option<PasteKey> {
     match *e {
-        egui::Event::Key { key, pressed: true, modifiers, .. } => {
+        egui::Event::Key { key, pressed: true, repeat, modifiers, .. } => {
             let chord = paste_chord(key, modifiers)?;
             let held = ctx.data_mut(|d| d.get_temp_mut_or_default::<Option<Key>>(down).replace(key));
-            Some(if held == Some(key) { PasteKey::Repeat } else { PasteKey::Press(chord) })
+            Some(if repeat || held == Some(key) { PasteKey::Repeat } else { PasteKey::Press(chord) })
         }
         egui::Event::Key { key, pressed: false, .. } => {
             let held = ctx.data_mut(|d| d.get_temp_mut_or_default::<Option<Key>>(down).take_if(|k| *k == key));
@@ -313,8 +319,9 @@ fn paste_key(ctx: &egui::Context, e: &egui::Event) -> Option<PasteKey> {
 /// Copy/Cut/Paste become ⌘C/⌘X/⌘V presses (with ⇧/⌥ as held, so ⇧⌘C is Copy Merged).
 ///
 /// With neither text nor an image on the clipboard (it is empty, or holds copied files) there is no
-/// event: ⌘V comes as its key, press, repeats and release. So do the Mac menu's key equivalents,
-/// ⇧⌘V, and Shift+Insert on Linux. The press pastes, once however long the key is held.
+/// event: ⌘V comes as its key, press, repeats and release. So do ⇧⌘V, and Shift+Insert on Linux.
+/// The press pastes, once however long the key is held. A Mac menu key equivalent comes as a press
+/// and its release at once ([`crate::native_menu::NativeMenu::raw_input`]).
 ///
 /// The web build gets both: eframe forwards the ⌘V key-down, then the browser's `paste` event
 /// (the key-down's default action) arrives as `Event::Paste` in the same frame. A clipboard event
@@ -329,6 +336,11 @@ fn paste_key(ctx: &egui::Context, e: &egui::Event) -> Option<PasteKey> {
 /// With text selected in a label ([`label_text_selected`]) ⌘C copies the text; ⌘X and ⌘V stay
 /// the document's.
 pub fn clipboard_keys(ctx: &egui::Context, typing: bool, raw: &mut egui::RawInput) {
+    convert_clipboard_keys(ctx, typing, raw, paste_down_id(false));
+}
+
+/// [`clipboard_keys`], with the paste key that is down kept in `paste_down` ([`paste_down_id`]).
+fn convert_clipboard_keys(ctx: &egui::Context, typing: bool, raw: &mut egui::RawInput, paste_down: egui::Id) {
     let text_selected = label_text_selected(ctx);
     let press = |key, modifiers| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
     if cfg!(target_os = "linux") {
@@ -338,6 +350,8 @@ pub fn clipboard_keys(ctx: &egui::Context, typing: bool, raw: &mut egui::RawInpu
                 (true, false) => *e = egui::Event::Copy,
                 // Text fields need the clipboard text: egui-winit reads it and sends a Paste event.
                 (false, true) if typing => {
+                    // Its repeats are no paste if the field loses the keyboard, as below.
+                    paste_key(ctx, paste_down, e);
                     ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste);
                     return false;
                 }
@@ -355,7 +369,7 @@ pub fn clipboard_keys(ctx: &egui::Context, typing: bool, raw: &mut egui::RawInpu
         // the window for the clipboard text, which arrives as a Paste event next frame.
         raw.events.retain_mut(|e| {
             // The field may lose the keyboard with the key still down: its repeats are no paste.
-            paste_key(ctx, e);
+            paste_key(ctx, paste_down, e);
             let egui::Event::Key { key, pressed: true, modifiers: m, .. } = *e else { return true };
             if !m.command || m.alt || m.shift {
                 return true;
@@ -392,7 +406,7 @@ pub fn clipboard_keys(ctx: &egui::Context, typing: bool, raw: &mut egui::RawInpu
             }
             continue;
         }
-        let paste = paste_key(ctx, &e);
+        let paste = paste_key(ctx, paste_down, &e);
         // A ⌘C/⌘X/⌘V press that came as a key: its clipboard event, if one follows (the web), must
         // not run the command a second time (#2638).
         match (&paste, &e) {
@@ -456,7 +470,7 @@ pub(crate) fn handle_forwarded(app: &mut LocalRasterApp, ctx: &egui::Context, ev
     let mut raw = egui::RawInput { events, ..Default::default() };
     // A held Enter commits nothing, as in the main window (`answer_keys::begin_pass`).
     raw.events.retain(|e| typing || !matches!(e, egui::Event::Key { key: Key::Enter, pressed: true, repeat: true, .. }));
-    clipboard_keys(ctx, typing, &mut raw);
+    convert_clipboard_keys(ctx, typing, &mut raw, paste_down_id(true));
     ctx.input_mut(|i| i.events = raw.events);
     handle(app, ctx);
     ctx.input_mut(|i| {
@@ -473,7 +487,10 @@ pub(crate) fn handle_forwarded(app: &mut LocalRasterApp, ctx: &egui::Context, ev
 pub fn handle(app: &mut LocalRasterApp, ctx: &egui::Context) {
     let held = !ctx.input(|i| i.focused) && crate::panel_docking::other_window_keyboard(ctx) == Some(false);
     if !held {
-        ctx.data_mut(|d| d.remove_temp::<std::collections::BTreeSet<Key>>(forwarded_down_id()));
+        ctx.data_mut(|d| {
+            d.remove_temp::<std::collections::BTreeSet<Key>>(forwarded_down_id());
+            d.remove_temp::<Option<Key>>(paste_down_id(true));
+        });
     }
     let down = if held { ctx.data(|d| d.get_temp::<std::collections::BTreeSet<Key>>(forwarded_down_id())).unwrap_or_default() } else { Default::default() };
     let added: Vec<Key> = ctx.input_mut(|i| down.into_iter().filter(|k| i.keys_down.insert(*k)).collect());

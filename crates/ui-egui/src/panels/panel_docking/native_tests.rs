@@ -156,6 +156,16 @@ impl Desktop {
         self.send(viewport, vec![button(false)]);
     }
 
+    /// The main window's shortcuts, in a pass with the host's focus.
+    fn main_shortcuts(&mut self) {
+        let ctx = self.h.ctx.clone();
+        let raw = {
+            let host = self.host.borrow();
+            egui::RawInput { viewports: host.infos(), focused: host.focus.is_none(), ..Default::default() }
+        };
+        ctx.run_ui(raw, |ui| crate::shortcuts::handle(self.h.state_mut(), ui.ctx())).textures_delta.clear();
+    }
+
     fn key(&mut self, viewport: ViewportId, key: Key, modifiers: Modifiers) {
         let event = |pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers };
         self.send(viewport, vec![event(true)]);
@@ -306,15 +316,9 @@ fn keys_held_in_a_panel_window_count_as_released_once_it_loses_the_keyboard() {
     let viewport = desktop.window_of("gradients").unwrap();
     desktop.host.borrow_mut().focus = Some(viewport);
     let space = |pressed| Event::Key { key: Key::Space, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
-    // The main window's shortcuts, in a pass with the host's focus.
     let held = |desktop: &mut Desktop| {
-        let ctx = desktop.h.ctx.clone();
-        let raw = {
-            let host = desktop.host.borrow();
-            egui::RawInput { viewports: host.infos(), focused: host.focus.is_none(), ..Default::default() }
-        };
-        ctx.run_ui(raw, |ui| crate::shortcuts::handle(desktop.h.state_mut(), ui.ctx())).textures_delta.clear();
-        crate::shortcuts::forwarded_keys_down(&ctx)
+        desktop.main_shortcuts();
+        crate::shortcuts::forwarded_keys_down(&desktop.h.ctx)
     };
     desktop.send(viewport, vec![space(true)]);
     assert_eq!(held(&mut desktop), [Key::Space], "held while the window has the keyboard");
@@ -327,6 +331,36 @@ fn keys_held_in_a_panel_window_count_as_released_once_it_loses_the_keyboard() {
     desktop.h.state_mut().ui.presets_ui.renaming = Some(("gradients".into(), "key".into(), "Name".into()));
     desktop.steps(3);
     assert_eq!(held(&mut desktop), [], "released once a field of the window takes keyboard focus");
+}
+
+/// The release of a key held while the panel's window loses the keyboard never comes, and the window's
+/// loss is not forwarded: the next ⌘V there is a press of its own.
+#[test]
+fn a_paste_key_held_while_a_panel_window_loses_the_keyboard_does_not_eat_the_next_paste() {
+    let mut desktop = Desktop::new(app_with_document());
+    let app = desktop.h.state_mut();
+    app.run("select.rect", json!({"x": 0, "y": 0, "width": 8, "height": 4})).unwrap();
+    app.run("edit.copy", json!({})).unwrap();
+    app.run("window.panel.float", json!({"panel": "info"})).unwrap();
+    desktop.steps(3);
+    let viewport = desktop.window_of("info").unwrap();
+    let layers = |desktop: &Desktop| desktop.h.state().session.active().unwrap().doc.layers.len();
+    let v = |pressed| Event::Key { key: Key::V, physical_key: None, pressed, repeat: false, modifiers: Modifiers::COMMAND };
+    let before = layers(&desktop);
+    desktop.host.borrow_mut().focus = Some(viewport);
+    desktop.send(viewport, vec![v(true)]);
+    assert_eq!(layers(&desktop), before + 1, "⌘V in the Info window pastes");
+    desktop.send(viewport, vec![v(true), v(true)]);
+    assert_eq!(layers(&desktop), before + 1, "its repeats don't");
+
+    desktop.host.borrow_mut().focus = Some(ViewportId::from_hash_of("another app"));
+    desktop.send(viewport, vec![Event::WindowFocused(false)]);
+    desktop.main_shortcuts();
+    desktop.host.borrow_mut().focus = Some(viewport);
+    desktop.send(viewport, vec![Event::WindowFocused(true), v(true)]);
+    assert_eq!(layers(&desktop), before + 2, "the next ⌘V pastes");
+    desktop.send(viewport, vec![v(false)]);
+    assert_eq!(layers(&desktop), before + 2, "its release doesn't");
 }
 
 #[test]
