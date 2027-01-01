@@ -4108,6 +4108,9 @@ curves	Smooth	Udjævn
 	Nothing to Undo	Intet at fortryde
 	Nothing to paste: the clipboard holds no image	Intet at indsætte: udklipsholderen indeholder ikke noget billede
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Indsatte kopien, som Local Raster har gemt: udklipsholderen indeholder ikke noget billede
+	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Indsatte kopien, som Local Raster har gemt: udklipsholderen kunne ikke læses
+	Pasted what was cut earlier: the clipboard holds no image	Indsatte det, der blev klippet tidligere: udklipsholderen indeholder ikke noget billede
+	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Kun gemt i Local Raster: kopien kunne ikke lægges på systemets udklipsholder
 	Number Of Levels	Antal niveauer
 	Numbers	Tal
 	Ocean Ripple	Havkrusning

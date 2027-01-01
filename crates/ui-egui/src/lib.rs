@@ -253,7 +253,7 @@ pub(crate) use services::SAVE_OPTIONS_OPEN;
 pub(crate) use services::saved_revision_after_write;
 pub use services::{
     AdoptAutosaveFn, AppendTextFn, AutomationCommandFn, AutomationOpenPcraftFn, AutomationReadFn, AutomationWriteFn, AutosaveFn, AutosaveResultsFn, CapsLockFn,
-    CaptionStyleFn, ClipboardGetFn, ClipboardSetFn, ClipboardUnreadableFn, CursorPosFn, DiscardAutosaveFn, EncodePngFn, ExportFn, ExportSettings,
+    CaptionStyleFn, ClipboardGetFn, ClipboardSetFn, ClipboardStampFn, ClipboardUnreadableFn, CursorPosFn, DiscardAutosaveFn, EncodePngFn, ExportFn, ExportSettings,
     ExternalSvgEditor, ExternalSvgSession, ExternalVectorSave, ExternalVectorSource, FileStamp, FileStampFn, FormatChoices, ImportFn, Inbox, LoadTextFn,
     OpenExternalSvgFn, OpenUrlFn, OsEventsFn, PhotoshopShortcutsFn, QuitFn, RecoverFn, Recoverable, RecoveryElsewhereFn, RightButtonDownFn, SameFileFn,
     SaveFileFn, SaveTextFn, Services, SystemThemeFn, WindowFrameFn, WriteFn,
@@ -599,9 +599,14 @@ pub struct LocalRasterApp {
     /// The session copy, if any, need not track the OS clipboard. An older OS signature is kept
     /// to recognize unchanged system contents when exporting a newer copy failed or was disabled.
     clip_unmirrored: bool,
-    /// The last read found no image on the OS clipboard, and the session copy stayed because it was
-    /// never mirrored there: a paste of it says so, as it may be older than what was copied since.
-    clip_kept: bool,
+    /// The OS clipboard's number ([`Services::clipboard_stamp`]) when the session copy was made or
+    /// imported: while it has that number, nothing was copied since.
+    clip_stamp: Option<u64>,
+    /// The session copy was cut, and not pasted yet: nothing else may hold it.
+    clip_cut: bool,
+    /// What the status bar says after the copy or paste in flight: the copy didn't reach the OS
+    /// clipboard, or the paste takes a session copy that may be older than what was copied since.
+    clip_note: Option<&'static str>,
     /// The session clipboard currently holds an image imported from the OS clipboard: it has no
     /// original position, so Paste centres it (see `menus` "edit.paste").
     pub(crate) clip_external: bool,

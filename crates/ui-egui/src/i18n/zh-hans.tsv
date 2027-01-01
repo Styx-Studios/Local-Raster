@@ -3019,6 +3019,9 @@ curves	Smooth	平滑
 	To paste from other apps, start Local Raster under XWayland: `{command}`	要从其他应用粘贴，请在 XWayland 下启动 Local Raster：`{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	没有可粘贴的内容：Local Raster 在此无法读取系统剪贴板
 	Pasted the copy kept in Local Raster: the clipboard holds no image	已粘贴 Local Raster 中保留的副本：剪贴板中没有图像
+	Pasted the copy kept in Local Raster: the clipboard couldn't be read	已粘贴 Local Raster 中保留的副本：无法读取剪贴板
+	Pasted what was cut earlier: the clipboard holds no image	已粘贴之前剪切的内容：剪贴板中没有图像
+	Kept in Local Raster only: the copy couldn't be put on the system clipboard	仅保留在 Local Raster 中：无法将副本放入系统剪贴板
 	Delete this set	删除此组
 	New Set…	新建组…
 	Local Raster Defaults	Local Raster 默认值

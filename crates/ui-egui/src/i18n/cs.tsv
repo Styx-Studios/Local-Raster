@@ -3975,6 +3975,9 @@ navigator	Zoom	Zvětšení
 	To paste from other apps, start Local Raster under XWayland: `{command}`	Chcete-li vkládat z jiných aplikací, spusťte Local Raster pod XWaylandem: `{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	Není co vložit: Local Raster zde nemůže číst systémovou schránku
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Vložena kopie uložená v Local Raster: schránka neobsahuje obraz
+	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Vložena kopie uložená v Local Raster: schránku nelze přečíst
+	Pasted what was cut earlier: the clipboard holds no image	Vložen dříve vyjmutý obsah: schránka neobsahuje obraz
+	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Uloženo jen v Local Raster: kopii se nepodařilo vložit do systémové schránky
 	Delete this set	Smazat tuto sadu
 	New Set…	Nová sada…
 	Local Raster Defaults	Výchozí Local Raster

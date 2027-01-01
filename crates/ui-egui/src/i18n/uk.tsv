@@ -4060,6 +4060,9 @@ curves	Smooth	Згладити
 	To paste from other apps, start Local Raster under XWayland: `{command}`	Щоб вставляти з інших застосунків, запустіть Local Raster під XWayland: `{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	Нічого вставити: тут Local Raster не може прочитати системний буфер обміну
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Вставлено копію, збережену в Local Raster: у буфері обміну немає зображення
+	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Вставлено копію, збережену в Local Raster: не вдалося прочитати буфер обміну
+	Pasted what was cut earlier: the clipboard holds no image	Вставлено вирізане раніше: у буфері обміну немає зображення
+	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Збережено лише в Local Raster: не вдалося помістити копію в системний буфер обміну
 	Delete this set	Видалити цей набір
 	New Set…	Новий набір…
 	Local Raster Defaults	Стандартні Local Raster

@@ -3371,6 +3371,9 @@ curves	Smooth	Haluskan
 	To paste from other apps, start Local Raster under XWayland: `{command}`	Untuk menempel dari aplikasi lain, jalankan Local Raster di bawah XWayland: `{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	Tidak ada yang ditempel: Local Raster tidak dapat membaca papan klip sistem di sini
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Salinan yang disimpan di Local Raster ditempel: papan klip tidak berisi gambar
+	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Salinan yang disimpan di Local Raster ditempel: papan klip tidak dapat dibaca
+	Pasted what was cut earlier: the clipboard holds no image	Yang dipotong sebelumnya ditempel: papan klip tidak berisi gambar
+	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Hanya disimpan di Local Raster: salinan tidak dapat ditaruh di papan klip sistem
 	Delete this set	Hapus set ini
 	New Set…	Set Baru…
 	Local Raster Defaults	Bawaan Local Raster

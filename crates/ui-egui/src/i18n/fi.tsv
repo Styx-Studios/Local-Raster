@@ -4109,6 +4109,9 @@ curves	Smooth	Tasoita
 	Nothing to Undo	Ei kumottavaa
 	Nothing to paste: the clipboard holds no image	Ei liitettävää: leikepöydällä ei ole kuvaa
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Liitettiin Local Rasterissa säilytetty kopio: leikepöydällä ei ole kuvaa
+	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Liitettiin Local Rasterissa säilytetty kopio: leikepöytää ei voitu lukea
+	Pasted what was cut earlier: the clipboard holds no image	Liitettiin aiemmin leikattu sisältö: leikepöydällä ei ole kuvaa
+	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Säilytetty vain Local Rasterissa: kopiota ei voitu viedä järjestelmän leikepöydälle
 	Number Of Levels	Sävytasojen määrä
 	Numbers	Numerot
 	Ocean Ripple	Meren väreily

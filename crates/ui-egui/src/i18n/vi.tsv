@@ -3827,6 +3827,9 @@ curves	Smooth	Làm mượt
 	To paste from other apps, start Local Raster under XWayland: `{command}`	Để dán từ ứng dụng khác, hãy khởi động Local Raster dưới XWayland: `{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	Không có gì để dán: Local Raster không thể đọc bộ nhớ tạm của hệ thống ở đây
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Đã dán bản sao được giữ trong Local Raster: bộ nhớ tạm không có hình ảnh
+	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Đã dán bản sao được giữ trong Local Raster: không thể đọc bộ nhớ tạm
+	Pasted what was cut earlier: the clipboard holds no image	Đã dán nội dung được cắt trước đó: bộ nhớ tạm không có hình ảnh
+	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Chỉ được giữ trong Local Raster: không thể đưa bản sao vào bộ nhớ tạm của hệ thống
 	Delete this set	Xóa bộ này
 	New Set…	Bộ mới…
 	Local Raster Defaults	Mặc định của Local Raster

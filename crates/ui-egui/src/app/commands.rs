@@ -3,6 +3,9 @@ use super::{
     smart_svg_ui, state, transform_tool, type_transform, vector_ui,
 };
 
+/// The commands that fill the session clipboard.
+const COPIES: [&str; 3] = ["edit.copy", "edit.cut", "edit.copyMerged"];
+
 impl LocalRasterApp {
     /// Run an engine command, reporting errors in the status bar.
     pub fn run(&mut self, id: &str, params: Value) -> Result<Value, String> {
@@ -149,9 +152,8 @@ impl LocalRasterApp {
                     self.ui.status = crate::i18n::trn(crate::i18n::current(), removed as u64, "{n} sample point removed", "{n} sample points removed");
                     self.ui.status_error = false;
                 }
-                if pastes && self.clip_kept {
-                    self.ui.status = tl!("Pasted the copy kept in Local Raster: the clipboard holds no image").into();
-                    self.ui.status_error = false;
+                if pastes || COPIES.contains(&id) {
+                    self.clipboard_command_ran(pastes);
                 }
             }
             Err(e) => {
@@ -257,9 +259,9 @@ impl LocalRasterApp {
                 self.ui.selected_path = Some("layer".into());
             }
         }
-        if result.is_ok() && matches!(id, "edit.copy" | "edit.cut" | "edit.copyMerged") {
+        if result.is_ok() && COPIES.contains(&id) {
             self.clip_external = false;
-            self.export_os_clipboard();
+            self.export_os_clipboard(id == "edit.cut");
         }
     }
 

@@ -1,42 +1,92 @@
 use super::LocalRasterApp;
 
+/// What tells one image from another on the OS clipboard: every pixel, as one can be all that changed.
+/// The colour under full transparency is left out: it shows nowhere, and a clipboard may not keep it.
 fn clip_signature(w: u32, h: u32, px: &[u8]) -> u64 {
-    let mut sig = (w as u64) << 32 | h as u64;
-    for b in px.iter().step_by(997) {
-        sig = sig.rotate_left(5) ^ *b as u64;
+    use std::hash::Hasher;
+    let mut hasher = std::hash::DefaultHasher::new();
+    hasher.write_u32(w);
+    hasher.write_u32(h);
+    for p in px.chunks_exact(4) {
+        if let &[r, g, b, a] = p {
+            hasher.write_u32(if a == 0 { 0 } else { u32::from_le_bytes([r, g, b, a]) });
+        }
     }
-    sig
+    hasher.finish()
 }
 
 impl LocalRasterApp {
-    /// Mirror the session clipboard onto the OS clipboard (RGBA8).
-    pub(super) fn export_os_clipboard(&mut self) {
+    /// The OS clipboard's number now ([`crate::Services::clipboard_stamp`]).
+    fn os_clip_stamp(&self) -> Option<u64> {
+        self.services.clipboard_stamp.as_ref().and_then(|stamp| stamp())
+    }
+
+    /// After a Copy, or a Cut (`cut`), into the session clipboard: mirror it onto the OS clipboard.
+    pub(super) fn export_os_clipboard(&mut self, cut: bool) {
+        self.clip_cut = cut;
         self.clip_unmirrored = true;
+        self.clip_note = self.mirror_clipboard().err();
+        // After the write, and also when it failed: it may have emptied the clipboard first.
+        self.clip_stamp = self.os_clip_stamp();
+    }
+
+    /// Puts the session clipboard on the OS clipboard (RGBA8), if Export Clipboard is on. The error is
+    /// what the status bar says.
+    fn mirror_clipboard(&mut self) -> Result<(), &'static str> {
         if !self.session.prefs().general.export_clipboard {
-            return;
+            return Ok(());
         }
-        let (Some(set), Some(clip)) = (self.services.clipboard_set_image.as_mut(), self.session.clipboard.as_ref()) else { return };
+        let (Some(set), Some(clip)) = (self.services.clipboard_set_image.as_mut(), self.session.clipboard.as_ref()) else { return Ok(()) };
         let b = clip.bounds;
         if b.is_empty() {
-            return;
+            return Ok(());
         }
         let mut px = vec![[0u8; 4]; b.width() as usize * b.height() as usize];
         clip.surface.read_rgba8_into(b, &mut px);
         let bytes: Vec<u8> = px.into_iter().flatten().collect();
-        if set(b.width(), b.height(), &bytes).is_ok() {
-            self.os_clip_sig = Some(clip_signature(b.width(), b.height(), &bytes));
-            self.clip_unmirrored = false;
+        set(b.width(), b.height(), &bytes).map_err(|error| {
+            log::warn!("the copy couldn't be put on the system clipboard: {error}");
+            tl!("Kept in Local Raster only: the copy couldn't be put on the system clipboard")
+        })?;
+        self.os_clip_sig = Some(clip_signature(b.width(), b.height(), &bytes));
+        self.clip_unmirrored = false;
+        Ok(())
+    }
+
+    /// After a copy or a paste ran: the status bar says what there is to say about it, and what was cut
+    /// is from its first paste on a copy like any other.
+    pub(super) fn clipboard_command_ran(&mut self, pasted: bool) {
+        if pasted {
+            self.clip_cut = false;
+        }
+        if let Some(note) = self.clip_note.take() {
+            self.ui.status = note.into();
+            self.ui.status_error = false;
         }
     }
 
-    /// If the OS clipboard holds an image that isn't the one we put there, make it the session
-    /// clipboard (so ⌘V pastes screenshots and images copied in other apps, like Photoshop).
-    /// Returns `Ok(true)` when a new external image was imported. Once the OS clipboard no longer holds
-    /// the image we mirrored or imported (text or a file was copied since), that image is stale:
-    /// it is dropped rather than pasted. Unexported internal copies survive unavailable or empty
-    /// system clipboards.
+    /// Before a paste: if the OS clipboard holds an image that isn't the one we put there, make it the
+    /// session clipboard (so ⌘V pastes screenshots and images copied in other apps, like Photoshop).
+    /// Returns `Ok(true)` when a new external image was imported.
+    ///
+    /// While the OS clipboard has the number it had at the session copy, that copy is the last one and
+    /// nothing is read. Once it no longer holds the image we mirrored or imported (text or a file was
+    /// copied since), that image is stale: it is dropped rather than pasted. Two copies are pasted all
+    /// the same, and [`Self::clip_note`] says so: one the OS clipboard never had, and what was cut and
+    /// not pasted yet, which could be lost.
     pub(crate) fn import_os_clipboard(&mut self) -> Result<bool, String> {
-        self.clip_kept = false;
+        self.clip_note = None;
+        if self.services.clipboard_get_image.is_none() {
+            return Ok(false);
+        }
+        // Before the read: a copy made in another app meanwhile is newer than what is read here.
+        let stamp = self.os_clip_stamp();
+        let numbered = stamp.is_some() && self.clip_stamp.is_some();
+        if numbered && stamp == self.clip_stamp && self.session.clipboard.is_some() {
+            return Ok(false);
+        }
+        // The numbers differ: something else was copied for certain.
+        let replaced = numbered && stamp != self.clip_stamp;
         let Some(get) = self.services.clipboard_get_image.as_mut() else { return Ok(false) };
         // A read failure says nothing about the clipboard contents. Keep our editable copy and
         // its signature rather than treating the failure as an empty image.
@@ -46,7 +96,9 @@ impl LocalRasterApp {
                 // An unexported copy remains usable without an OS clipboard (for example, in
                 // a Wayland sandbox). Mirrored/imported copies still require a successful read
                 // before pasting, because their system contents may have changed.
-                if self.clip_unmirrored && !self.clip_external && self.session.clipboard.is_some() {
+                let unexported = self.clip_unmirrored && !self.clip_external && !replaced;
+                if self.session.clipboard.is_some() && (unexported || self.clip_cut) {
+                    self.clip_note = Some(tl!("Pasted the copy kept in Local Raster: the clipboard couldn't be read"));
                     return Ok(false);
                 }
                 if self.session.clipboard.is_none() && self.services.clipboard_unreadable.as_ref().is_some_and(|unreadable| unreadable()) {
@@ -60,16 +112,24 @@ impl LocalRasterApp {
         };
         let image = image.filter(|(w, h, bytes)| *w > 0 && *h > 0 && bytes.len() == *w as usize * *h as usize * 4);
         let Some((w, h, bytes)) = image else {
-            if self.os_clip_sig.take().is_some() && !self.clip_unmirrored {
+            self.os_clip_sig = None;
+            if self.clip_cut && self.session.clipboard.is_some() {
+                self.clip_note = Some(tl!("Pasted what was cut earlier: the clipboard holds no image"));
+            } else if !self.clip_unmirrored {
                 self.session.clipboard = None;
                 self.clip_external = false;
                 self.clip_unmirrored = true;
+            } else if self.session.clipboard.is_some() {
+                self.clip_note = Some(tl!("Pasted the copy kept in Local Raster: the clipboard holds no image"));
             }
-            self.clip_kept = self.session.clipboard.is_some();
             return Ok(false);
         };
         let sig = clip_signature(w, h, &bytes);
-        if self.os_clip_sig == Some(sig) && self.session.clipboard.is_some() {
+        // Our own image, which a clipboard manager may have written again. With a newer copy that never
+        // got there, it is the older image: still there, or copied again since.
+        let ours = self.os_clip_sig == Some(sig) && !(self.clip_unmirrored && replaced);
+        if ours && self.session.clipboard.is_some() {
+            self.clip_stamp = stamp;
             return Ok(false);
         }
         let r = localraster_geom::Rect::new(0, 0, w as i32, h as i32);
@@ -78,6 +138,8 @@ impl LocalRasterApp {
         self.session.clipboard =
             Some(localraster_engine::edit_cmds::Clip { components: None, surface, bounds: r, layers: None, resolution: None, source: None });
         self.os_clip_sig = Some(sig);
+        self.clip_stamp = stamp;
+        self.clip_cut = false;
         self.clip_external = true;
         self.clip_unmirrored = false;
         Ok(true)

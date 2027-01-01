@@ -4108,6 +4108,9 @@ curves	Smooth	Jevn ut
 	Nothing to Undo	Ingenting å angre
 	Nothing to paste: the clipboard holds no image	Ingenting å lime inn: utklippstavlen inneholder ikke noe bilde
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Limte inn kopien som Local Raster har beholdt: utklippstavlen inneholder ikke noe bilde
+	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Limte inn kopien som Local Raster har beholdt: utklippstavlen kunne ikke leses
+	Pasted what was cut earlier: the clipboard holds no image	Limte inn det som ble klippet ut tidligere: utklippstavlen inneholder ikke noe bilde
+	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Bare beholdt i Local Raster: kopien kunne ikke legges på systemets utklippstavle
 	Number Of Levels	Antall nivåer
 	Numbers	Tall
 	Ocean Ripple	Havbølger

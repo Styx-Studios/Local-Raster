@@ -4249,6 +4249,9 @@ cameraRaw	Yellow	Sárga
 	To paste from other apps, start Local Raster under XWayland: `{command}`	Ha más alkalmazásokból szeretne beilleszteni, indítsa a Local Rasterot XWayland alatt: `{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	Nincs mit beilleszteni: a Local Raster itt nem tudja olvasni a rendszer vágólapját
 	Pasted the copy kept in Local Raster: the clipboard holds no image	A Local Rasterben megőrzött másolat beillesztve: a vágólapon nincs kép
+	Pasted the copy kept in Local Raster: the clipboard couldn't be read	A Local Rasterben megőrzött másolat beillesztve: a vágólapot nem sikerült beolvasni
+	Pasted what was cut earlier: the clipboard holds no image	A korábban kivágott tartalom beillesztve: a vágólapon nincs kép
+	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Csak a Local Rasterben megőrizve: a másolatot nem sikerült a rendszer vágólapjára helyezni
 	Delete this set	Készlet törlése
 	New Set…	Új készlet…
 	Local Raster Defaults	Local Raster alapértelmezések

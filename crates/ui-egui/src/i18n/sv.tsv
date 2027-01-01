@@ -4106,6 +4106,9 @@ curves	Smooth	Jämna ut
 	Nothing to Undo	Inget att ångra
 	Nothing to paste: the clipboard holds no image	Inget att klistra in: urklipp innehåller ingen bild
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Klistrade in kopian som Local Raster har kvar: urklipp innehåller ingen bild
+	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Klistrade in kopian som Local Raster har kvar: urklipp kunde inte läsas
+	Pasted what was cut earlier: the clipboard holds no image	Klistrade in det som klipptes ut tidigare: urklipp innehåller ingen bild
+	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Finns bara kvar i Local Raster: kopian kunde inte läggas i systemets urklipp
 	Number Of Levels	Antal nivåer
 	Numbers	Siffror
 	Ocean Ripple	Havskrusning

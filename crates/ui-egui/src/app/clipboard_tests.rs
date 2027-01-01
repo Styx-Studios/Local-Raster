@@ -58,6 +58,230 @@ fn os_clipboard_honours_export_clipboard_preference() {
 
 type OsClip = Arc<Mutex<Option<(u32, u32, Vec<u8>)>>>;
 
+const NOT_EXPORTED: &str = "Kept in Local Raster only: the copy couldn't be put on the system clipboard";
+const KEPT: &str = "Pasted the copy kept in Local Raster: the clipboard holds no image";
+const KEPT_UNREAD: &str = "Pasted the copy kept in Local Raster: the clipboard couldn't be read";
+const CUT_EARLIER: &str = "Pasted what was cut earlier: the clipboard holds no image";
+const NOTHING: &str = "Nothing to paste: the clipboard holds no image";
+
+/// An OS clipboard with the number Windows gives it, which every change of its contents moves on, or
+/// without one (`numbered`).
+#[derive(Clone)]
+struct NumberedOs {
+    image: OsClip,
+    numbered: bool,
+    number: Arc<std::sync::atomic::AtomicU64>,
+    reads: Arc<std::sync::atomic::AtomicUsize>,
+    write_fails: Arc<std::sync::atomic::AtomicBool>,
+    /// A write that fails has emptied the clipboard already, as when only the image doesn't fit there.
+    write_empties: Arc<std::sync::atomic::AtomicBool>,
+    read_fails: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl NumberedOs {
+    fn new(numbered: bool) -> Self {
+        Self {
+            image: OsClip::default(),
+            numbered,
+            number: Arc::new(std::sync::atomic::AtomicU64::new(7)),
+            reads: Arc::default(),
+            write_fails: Arc::default(),
+            write_empties: Arc::default(),
+            read_fails: Arc::default(),
+        }
+    }
+
+    /// Any app puts `image` there, or something that is no image.
+    fn put(&self, image: Option<(u32, u32, Vec<u8>)>) {
+        *self.image.lock().unwrap() = image;
+        self.number.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn reads(&self) -> usize {
+        self.reads.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// An app on this clipboard, with a red rectangle as its active layer in an 80 × 60 document.
+    fn app(&self) -> LocalRasterApp {
+        use std::sync::atomic::Ordering::SeqCst;
+        let (write, read, stamp) = (self.clone(), self.clone(), self.clone());
+        let services = Services {
+            clipboard_set_image: Some(Box::new(move |w, h, bytes| {
+                if write.write_fails.load(SeqCst) {
+                    if write.write_empties.load(SeqCst) {
+                        write.put(None);
+                    }
+                    return Err("clipboard unavailable".into());
+                }
+                write.put(Some((w, h, bytes.to_vec())));
+                Ok(())
+            })),
+            clipboard_get_image: Some(Box::new(move || {
+                read.reads.fetch_add(1, SeqCst);
+                if read.read_fails.load(SeqCst) { Err("clipboard is busy".into()) } else { Ok(read.image.lock().unwrap().clone()) }
+            })),
+            clipboard_stamp: Some(Box::new(move || stamp.numbered.then(|| stamp.number.load(SeqCst)))),
+            ..Default::default()
+        };
+        let mut app = LocalRasterApp::new(Session::new(), services);
+        app.run("file.new", serde_json::json!({"width": 80, "height": 60})).unwrap();
+        app.run("shape.create", serde_json::json!({"kind": "rect", "rect": [10, 10, 40, 20], "fill": "#ff0000"})).unwrap();
+        app
+    }
+}
+
+fn green(w: u32, h: u32) -> Option<(u32, u32, Vec<u8>)> {
+    Some((w, h, [0u8, 255, 0, 255].repeat((w * h) as usize)))
+}
+
+/// Edit › Paste, and what the status bar says of it.
+fn paste(app: &mut LocalRasterApp) -> Result<String, String> {
+    app.ui.status.clear();
+    crate::menus::invoke(app, &egui::Context::default(), "edit.paste", serde_json::json!({}))?;
+    Ok(app.ui.status.clone())
+}
+
+fn active_layer_is_shape(app: &LocalRasterApp) -> bool {
+    let st = app.session.active().unwrap();
+    matches!(st.doc.layer(st.active_layer.unwrap()).unwrap().content, localraster_doc::LayerContent::Shape(_))
+}
+
+fn layer_count(app: &LocalRasterApp) -> usize {
+    app.session.active().unwrap().doc.layer_count()
+}
+
+/// A copied icon edited in another app and copied back there is a new image, however little changed.
+#[test]
+fn an_image_changed_in_one_pixel_is_not_the_apps_own_copy() {
+    for numbered in [true, false] {
+        let os = NumberedOs::new(numbered);
+        let mut app = os.app();
+        app.run("file.new", serde_json::json!({"width": 16, "height": 16})).unwrap();
+        app.run("edit.copy", serde_json::json!({})).unwrap();
+        let (w, h, mut bytes) = os.image.lock().unwrap().clone().unwrap();
+        assert_eq!((w, h), (16, 16));
+        bytes[20..24].copy_from_slice(&[255, 0, 0, 255]);
+        os.put(Some((w, h, bytes)));
+        assert_eq!(paste(&mut app).unwrap(), "", "numbered: {numbered}");
+        assert!(app.clip_external);
+        assert_eq!(app.session.clipboard.as_ref().unwrap().surface.rgba(5, 0), [1.0, 0.0, 0.0, 1.0], "the changed pixel, numbered: {numbered}");
+    }
+}
+
+/// An image that was on the OS clipboard before the copy is older than it: the copy is pasted, as it is
+/// and with nothing to add, until something else is copied.
+#[test]
+fn a_copy_that_did_not_reach_the_os_clipboard_is_newer_than_what_it_holds() {
+    use std::sync::atomic::Ordering::SeqCst;
+    for (export, write_empties) in [(false, false), (true, false), (true, true)] {
+        for pasted_before in [false, true] {
+            let what = format!("export: {export}, the write empties: {write_empties}, the older image was pasted before: {pasted_before}");
+            let os = NumberedOs::new(true);
+            os.put(green(3, 2));
+            let mut app = os.app();
+            if pasted_before {
+                let shape = app.session.active().unwrap().active_layer.unwrap();
+                assert_eq!(paste(&mut app).unwrap(), "");
+                app.run("layer.select", serde_json::json!({"layer": shape.0})).unwrap();
+            }
+            app.session.edit_prefs(|prefs| prefs.general.export_clipboard = export);
+            os.write_fails.store(true, SeqCst);
+            os.write_empties.store(write_empties, SeqCst);
+            app.ui.status.clear();
+            app.run("edit.copy", serde_json::json!({})).unwrap();
+            assert_eq!(app.ui.status, if export { NOT_EXPORTED } else { "" }, "{what}");
+            let (reads, layers) = (os.reads(), layer_count(&app));
+            assert_eq!(paste(&mut app).unwrap(), "", "{what}");
+            assert!(active_layer_is_shape(&app), "{what}: the copy, still a shape");
+            assert_eq!((layer_count(&app), os.reads()), (layers + 1, reads), "{what}: nothing else was copied, so nothing is read");
+            // The older image copied again is the last copy now.
+            os.put(green(3, 2));
+            assert_eq!(paste(&mut app).unwrap(), "", "{what}");
+            assert!(app.clip_external && !active_layer_is_shape(&app), "{what}: the image copied last");
+        }
+    }
+}
+
+/// Something that is no image was copied after a copy the OS clipboard never had: that copy is still all
+/// there is to paste, and the status bar says so. Where the clipboard can't be read there may be an image.
+#[test]
+fn an_unexported_copy_older_than_what_was_copied_since_is_not_pasted_silently() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let os = NumberedOs::new(true);
+    let mut app = os.app();
+    app.session.edit_prefs(|prefs| prefs.general.export_clipboard = false);
+    app.run("edit.copy", serde_json::json!({})).unwrap();
+    os.put(None);
+    assert_eq!(paste(&mut app).unwrap(), KEPT);
+    assert!(active_layer_is_shape(&app));
+    os.read_fails.store(true, SeqCst);
+    let layers = layer_count(&app);
+    assert_eq!(paste(&mut app).unwrap_err(), "clipboard is busy");
+    assert_eq!(layer_count(&app), layers);
+    assert!(app.session.clipboard.is_some(), "the copy is kept for a paste that can read");
+}
+
+/// Clipboard managers put back what they saw, with a new number: the same image is still the app's copy.
+#[test]
+fn the_apps_copy_written_again_by_a_clipboard_manager_stays_editable() {
+    let os = NumberedOs::new(true);
+    let mut app = os.app();
+    app.run("edit.copy", serde_json::json!({})).unwrap();
+    let ours = os.image.lock().unwrap().clone();
+    os.put(ours);
+    for _ in 0..2 {
+        assert_eq!(paste(&mut app).unwrap(), "");
+        assert!(active_layer_is_shape(&app));
+        assert_eq!(os.reads(), 1, "read once for the new number");
+    }
+}
+
+/// What was cut is nowhere else: it is pasted though the clipboard was emptied or holds no image, once.
+#[test]
+fn what_was_cut_and_not_pasted_yet_is_not_lost() {
+    use std::sync::atomic::Ordering::SeqCst;
+    for numbered in [true, false] {
+        for unreadable in [false, true] {
+            let what = format!("numbered: {numbered}, unreadable: {unreadable}");
+            let os = NumberedOs::new(numbered);
+            let mut app = os.app();
+            app.run("layer.new.layer", serde_json::json!({})).unwrap();
+            app.run("edit.fill", serde_json::json!({"color": "#0000ff"})).unwrap();
+            app.run("edit.cut", serde_json::json!({})).unwrap();
+            assert!(os.image.lock().unwrap().is_some(), "{what}: it is on the OS clipboard too");
+            os.put(None);
+            os.read_fails.store(unreadable, SeqCst);
+            // File › New looks at the clipboard too, and loses nothing.
+            assert_eq!(app.new_document_fields()["__preset"], "Clipboard", "{what}");
+            let layers = layer_count(&app);
+            assert_eq!(paste(&mut app).unwrap(), if unreadable { KEPT_UNREAD } else { CUT_EARLIER }, "{what}");
+            assert_eq!(layer_count(&app), layers + 1, "{what}");
+            let st = app.session.active().unwrap();
+            assert_eq!(st.doc.layer(st.active_layer.unwrap()).unwrap().surface().unwrap().rgba(40, 30), [0.0, 0.0, 1.0, 1.0], "{what}");
+
+            // From then on it is a copy like any other, and an old one.
+            os.read_fails.store(false, SeqCst);
+            assert_eq!(paste(&mut app).unwrap(), NOTHING, "{what}");
+            assert!(app.session.clipboard.is_none() && layer_count(&app) == layers + 1, "{what}");
+        }
+    }
+}
+
+/// A cut pasted at once is an ordinary paste.
+#[test]
+fn a_cut_still_on_the_clipboard_is_pasted_with_nothing_to_add() {
+    for numbered in [true, false] {
+        let os = NumberedOs::new(numbered);
+        let mut app = os.app();
+        app.run("layer.new.layer", serde_json::json!({})).unwrap();
+        app.run("edit.fill", serde_json::json!({"color": "#0000ff"})).unwrap();
+        app.run("edit.cut", serde_json::json!({})).unwrap();
+        assert_eq!(paste(&mut app).unwrap(), "");
+        os.put(None);
+        assert_eq!(paste(&mut app).unwrap(), NOTHING, "it was pasted once, so it is a copy like any other; numbered: {numbered}");
+    }
+}
+
 #[test]
 fn failed_clipboard_reads_preserve_editable_contents_until_retry() {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -128,13 +352,16 @@ fn internal_only_clipboard_remains_usable_when_native_access_fails() {
             app.session.edit_prefs(|prefs| prefs.general.export_clipboard = export);
             app.run("file.new", serde_json::json!({"width": 80, "height": 60})).unwrap();
             app.run("shape.create", serde_json::json!({"kind": "rect", "rect": [10, 10, 40, 20], "fill": "#ff0000"})).unwrap();
+            app.ui.status.clear();
             app.run("edit.copy", serde_json::json!({})).unwrap();
+            assert_eq!(app.ui.status, if export { NOT_EXPORTED } else { "" }, "a copy other apps don't get says so, unless they are not meant to");
             app.run("file.new", serde_json::json!({"width": 80, "height": 60})).unwrap();
             assert!(app.os_clip_sig.is_none() && !app.clip_external);
             let bounds = app.session.clipboard.as_ref().unwrap().bounds;
             assert_eq!(app.new_document_fields()["__preset"], "Clipboard");
             crate::menus::invoke(&mut app, &egui::Context::default(), id, serde_json::json!({})).unwrap();
             assert!(app.session.clipboard.as_ref().unwrap().layers.is_some());
+            assert_eq!(app.ui.status, KEPT_UNREAD, "{id}: what was copied since, if anything, is unknown");
             assert!(!app.ui.status_error);
             if id == "file.newFromClipboard" {
                 assert_eq!(app.session.documents().len(), 3);

@@ -4402,6 +4402,9 @@ shape	Appearance	Izgled
 	To paste from other apps, start Local Raster under XWayland: `{command}`	Da biste lepili iz drugih aplikacija, pokrenite Local Raster pod XWayland-om: `{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	Nema šta da se nalepi: Local Raster ovde ne može da čita sistemsku ostavu
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Nalepljena je kopija sačuvana u programu Local Raster: u ostavi nema slike
+	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Nalepljena je kopija sačuvana u programu Local Raster: ostava nije mogla da se pročita
+	Pasted what was cut earlier: the clipboard holds no image	Nalepljeno je ono što je ranije isečeno: u ostavi nema slike
+	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Sačuvano samo u programu Local Raster: kopija nije mogla da se stavi u sistemsku ostavu
 	Delete this set	Obriši ovaj skup
 	New Set…	Novi skup…
 	Local Raster Defaults	Podrazumevano za Local Raster

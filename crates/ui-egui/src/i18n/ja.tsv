@@ -4033,6 +4033,9 @@ curves	Smooth	スムーズ
 	To paste from other apps, start Local Raster under XWayland: `{command}`	他のアプリから貼り付けるには、XWayland 上で Local Raster を起動してください: `{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	貼り付けるものがありません: ここでは Local Raster がシステムのクリップボードを読み取れません
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Local Raster に残っているコピーを貼り付けました: クリップボードに画像がありません
+	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Local Raster に残っているコピーを貼り付けました: クリップボードを読み取れませんでした
+	Pasted what was cut earlier: the clipboard holds no image	以前に切り取った内容を貼り付けました: クリップボードに画像がありません
+	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Local Raster 内にのみ保持しました: コピーをシステムのクリップボードに入れられませんでした
 	Delete this set	このセットを削除
 	New Set…	新規セット…
 	Local Raster Defaults	Local Raster 初期設定

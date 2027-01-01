@@ -3376,6 +3376,9 @@ curves	Smooth	Glätten
 	To paste from other apps, start Local Raster under XWayland: `{command}`	Um aus anderen Apps einzufügen, starte Local Raster unter XWayland: `{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	Nichts einzufügen: Local Raster kann die Systemzwischenablage hier nicht lesen
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Die in Local Raster behaltene Kopie wurde eingefügt: Die Zwischenablage enthält kein Bild
+	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Die in Local Raster behaltene Kopie wurde eingefügt: Die Zwischenablage konnte nicht gelesen werden
+	Pasted what was cut earlier: the clipboard holds no image	Zuvor Ausgeschnittenes wurde eingefügt: Die Zwischenablage enthält kein Bild
+	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Nur in Local Raster behalten: Die Kopie konnte nicht in die Systemzwischenablage gelegt werden
 	Delete this set	Diesen Satz löschen
 	New Set…	Neuer Satz…
 	Local Raster Defaults	Local Raster-Standard

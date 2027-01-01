@@ -4117,6 +4117,9 @@ curves	Smooth	Vloeiend maken
 	To paste from other apps, start Local Raster under XWayland: `{command}`	Om vanuit andere apps te plakken, start je Local Raster onder XWayland: `{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	Niets om te plakken: Local Raster kan het systeemklembord hier niet lezen
 	Pasted the copy kept in Local Raster: the clipboard holds no image	De in Local Raster bewaarde kopie is geplakt: het klembord bevat geen afbeelding
+	Pasted the copy kept in Local Raster: the clipboard couldn't be read	De in Local Raster bewaarde kopie is geplakt: het klembord kon niet worden gelezen
+	Pasted what was cut earlier: the clipboard holds no image	Wat eerder is geknipt, is geplakt: het klembord bevat geen afbeelding
+	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Alleen in Local Raster bewaard: de kopie kon niet op het systeemklembord worden geplaatst
 	Delete this set	Deze set verwijderen
 	New Set…	Nieuwe set…
 	Local Raster Defaults	Local Raster-standaard
