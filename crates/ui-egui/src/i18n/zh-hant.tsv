@@ -2982,6 +2982,8 @@ curves	Smooth	平滑
 	Pasted the copy kept in Local Raster: the clipboard holds no image	已貼上 Local Raster 中保留的副本：剪貼簿中沒有影像
 	Pasted the copy kept in Local Raster: the clipboard couldn't be read	已貼上 Local Raster 中保留的副本：無法讀取剪貼簿
 	Pasted what was cut earlier: the clipboard holds no image	已貼上先前剪下的內容：剪貼簿中沒有影像
+	Pasted what was cut earlier, not the image on the clipboard	已貼上先前剪下的內容，而不是剪貼簿中的影像
+	Pasted the image on the clipboard, not the copy kept in Local Raster	已貼上剪貼簿中的影像，而不是 Local Raster 中保留的副本
 	Kept in Local Raster only: the copy couldn't be put on the system clipboard	僅保留在 Local Raster 中：無法將副本放入系統剪貼簿
 	Delete this set	刪除此組合
 	New Set…	新增組合…

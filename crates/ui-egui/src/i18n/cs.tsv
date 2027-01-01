@@ -3977,6 +3977,8 @@ navigator	Zoom	Zvětšení
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Vložena kopie uložená v Local Raster: schránka neobsahuje obraz
 	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Vložena kopie uložená v Local Raster: schránku nelze přečíst
 	Pasted what was cut earlier: the clipboard holds no image	Vložen dříve vyjmutý obsah: schránka neobsahuje obraz
+	Pasted what was cut earlier, not the image on the clipboard	Vložen dříve vyjmutý obsah, ne obraz ve schránce
+	Pasted the image on the clipboard, not the copy kept in Local Raster	Vložen obraz ze schránky, ne kopie uložená v Local Raster
 	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Uloženo jen v Local Raster: kopii se nepodařilo vložit do systémové schránky
 	Delete this set	Smazat tuto sadu
 	New Set…	Nová sada…

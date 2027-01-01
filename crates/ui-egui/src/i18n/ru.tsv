@@ -4122,6 +4122,8 @@ smartSvg	AI/PDF/EPS contents will be edited as SVG. Saving replaces the embedded
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Вставлена копия, сохранённая в Local Raster: в буфере обмена нет изображения
 	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Вставлена копия, сохранённая в Local Raster: не удалось прочитать буфер обмена
 	Pasted what was cut earlier: the clipboard holds no image	Вставлено вырезанное ранее: в буфере обмена нет изображения
+	Pasted what was cut earlier, not the image on the clipboard	Вставлено вырезанное ранее, а не изображение из буфера обмена
+	Pasted the image on the clipboard, not the copy kept in Local Raster	Вставлено изображение из буфера обмена, а не копия, сохранённая в Local Raster
 	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Сохранено только в Local Raster: не удалось поместить копию в системный буфер обмена
 	Number Of Levels	Число уровней
 	Numbers	Числа

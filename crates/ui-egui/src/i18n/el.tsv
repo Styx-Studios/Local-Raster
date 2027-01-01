@@ -4061,6 +4061,8 @@ curves	Smooth	Εξομάλυνση
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Επικολλήθηκε το αντίγραφο που κρατά το Local Raster: το πρόχειρο δεν περιέχει εικόνα
 	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Επικολλήθηκε το αντίγραφο που κρατά το Local Raster: δεν ήταν δυνατή η ανάγνωση του προχείρου
 	Pasted what was cut earlier: the clipboard holds no image	Επικολλήθηκε ό,τι είχε αποκοπεί νωρίτερα: το πρόχειρο δεν περιέχει εικόνα
+	Pasted what was cut earlier, not the image on the clipboard	Επικολλήθηκε ό,τι είχε αποκοπεί νωρίτερα, όχι η εικόνα στο πρόχειρο
+	Pasted the image on the clipboard, not the copy kept in Local Raster	Επικολλήθηκε η εικόνα στο πρόχειρο, όχι το αντίγραφο που κρατά το Local Raster
 	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Διατηρήθηκε μόνο στο Local Raster: το αντίγραφο δεν μπόρεσε να τοποθετηθεί στο πρόχειρο του συστήματος
 	Delete this set	Διαγραφή αυτού του συνόλου
 	New Set…	Νέο σύνολο…

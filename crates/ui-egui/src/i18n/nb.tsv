@@ -4110,6 +4110,8 @@ curves	Smooth	Jevn ut
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Limte inn kopien som Local Raster har beholdt: utklippstavlen inneholder ikke noe bilde
 	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Limte inn kopien som Local Raster har beholdt: utklippstavlen kunne ikke leses
 	Pasted what was cut earlier: the clipboard holds no image	Limte inn det som ble klippet ut tidligere: utklippstavlen inneholder ikke noe bilde
+	Pasted what was cut earlier, not the image on the clipboard	Limte inn det som ble klippet ut tidligere, ikke bildet på utklippstavlen
+	Pasted the image on the clipboard, not the copy kept in Local Raster	Limte inn bildet på utklippstavlen, ikke kopien som Local Raster har beholdt
 	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Bare beholdt i Local Raster: kopien kunne ikke legges på systemets utklippstavle
 	Number Of Levels	Antall nivåer
 	Numbers	Tall

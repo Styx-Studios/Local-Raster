@@ -62,6 +62,8 @@ const NOT_EXPORTED: &str = "Kept in Local Raster only: the copy couldn't be put 
 const KEPT: &str = "Pasted the copy kept in Local Raster: the clipboard holds no image";
 const KEPT_UNREAD: &str = "Pasted the copy kept in Local Raster: the clipboard couldn't be read";
 const CUT_EARLIER: &str = "Pasted what was cut earlier: the clipboard holds no image";
+const CUT_NOT_IMAGE: &str = "Pasted what was cut earlier, not the image on the clipboard";
+const IMAGE_NOT_COPY: &str = "Pasted the image on the clipboard, not the copy kept in Local Raster";
 const NOTHING: &str = "Nothing to paste: the clipboard holds no image";
 
 /// An OS clipboard with the number Windows gives it, which every change of its contents moves on, or
@@ -194,9 +196,10 @@ fn a_copy_that_did_not_reach_the_os_clipboard_is_newer_than_what_it_holds() {
             assert_eq!(paste(&mut app).unwrap(), "", "{what}");
             assert!(active_layer_is_shape(&app), "{what}: the copy, still a shape");
             assert_eq!((layer_count(&app), os.reads()), (layers + 1, reads), "{what}: nothing else was copied, so nothing is read");
-            // The older image copied again is the last copy now.
+            // The older image is written again: copied again, or put back by a clipboard manager. Only
+            // one the app knows can be told from a new one, and the copy it replaces is not dropped silently.
             os.put(green(3, 2));
-            assert_eq!(paste(&mut app).unwrap(), "", "{what}");
+            assert_eq!(paste(&mut app).unwrap(), if pasted_before { IMAGE_NOT_COPY } else { "" }, "{what}");
             assert!(app.clip_external && !active_layer_is_shape(&app), "{what}: the image copied last");
         }
     }
@@ -265,6 +268,42 @@ fn what_was_cut_and_not_pasted_yet_is_not_lost() {
             assert!(app.session.clipboard.is_none() && layer_count(&app) == layers + 1, "{what}");
         }
     }
+}
+
+/// A cut that never reached the OS clipboard, where the image pasted before it is written again, maybe
+/// by a clipboard manager: the cut is pasted once, and then that image.
+#[test]
+fn a_cut_is_not_lost_to_an_older_image_written_again() {
+    let os = NumberedOs::new(true);
+    os.put(green(3, 2));
+    let mut app = os.app();
+    paste(&mut app).unwrap();
+    app.session.edit_prefs(|prefs| prefs.general.export_clipboard = false);
+    app.run("layer.new.layer", serde_json::json!({})).unwrap();
+    app.run("edit.fill", serde_json::json!({"color": "#0000ff"})).unwrap();
+    app.run("edit.cut", serde_json::json!({})).unwrap();
+    os.put(green(3, 2));
+    assert_eq!(paste(&mut app).unwrap(), CUT_NOT_IMAGE);
+    assert!(!app.clip_external);
+    let st = app.session.active().unwrap();
+    assert_eq!(st.doc.layer(st.active_layer.unwrap()).unwrap().surface().unwrap().rgba(40, 30), [0.0, 0.0, 1.0, 1.0]);
+    assert_eq!(paste(&mut app).unwrap(), IMAGE_NOT_COPY);
+    assert!(app.clip_external);
+}
+
+/// An image file copied in the file manager, edited in another program and saved: the clipboard still
+/// holds the same path, under the same number, and the paste takes the file as it is now.
+#[test]
+fn a_copied_file_edited_since_is_read_again() {
+    let os = NumberedOs::new(true);
+    os.put(green(3, 2));
+    let mut app = os.app();
+    paste(&mut app).unwrap();
+    *os.image.lock().unwrap() = Some((3, 2, [0u8, 0, 255, 255].repeat(6)));
+    let layers = layer_count(&app);
+    assert_eq!(paste(&mut app).unwrap(), "");
+    assert_eq!(layer_count(&app), layers + 1);
+    assert_eq!(app.session.clipboard.as_ref().unwrap().surface.rgba(0, 0), [0.0, 0.0, 1.0, 1.0], "the file as saved last");
 }
 
 /// A cut pasted at once is an ordinary paste.

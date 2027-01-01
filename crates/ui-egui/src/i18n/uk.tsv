@@ -4062,6 +4062,8 @@ curves	Smooth	Згладити
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Вставлено копію, збережену в Local Raster: у буфері обміну немає зображення
 	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Вставлено копію, збережену в Local Raster: не вдалося прочитати буфер обміну
 	Pasted what was cut earlier: the clipboard holds no image	Вставлено вирізане раніше: у буфері обміну немає зображення
+	Pasted what was cut earlier, not the image on the clipboard	Вставлено вирізане раніше, а не зображення з буфера обміну
+	Pasted the image on the clipboard, not the copy kept in Local Raster	Вставлено зображення з буфера обміну, а не копію, збережену в Local Raster
 	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Збережено лише в Local Raster: не вдалося помістити копію в системний буфер обміну
 	Delete this set	Видалити цей набір
 	New Set…	Новий набір…

@@ -3378,6 +3378,8 @@ curves	Smooth	Glätten
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Die in Local Raster behaltene Kopie wurde eingefügt: Die Zwischenablage enthält kein Bild
 	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Die in Local Raster behaltene Kopie wurde eingefügt: Die Zwischenablage konnte nicht gelesen werden
 	Pasted what was cut earlier: the clipboard holds no image	Zuvor Ausgeschnittenes wurde eingefügt: Die Zwischenablage enthält kein Bild
+	Pasted what was cut earlier, not the image on the clipboard	Zuvor Ausgeschnittenes wurde eingefügt, nicht das Bild in der Zwischenablage
+	Pasted the image on the clipboard, not the copy kept in Local Raster	Das Bild in der Zwischenablage wurde eingefügt, nicht die in Local Raster behaltene Kopie
 	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Nur in Local Raster behalten: Die Kopie konnte nicht in die Systemzwischenablage gelegt werden
 	Delete this set	Diesen Satz löschen
 	New Set…	Neuer Satz…

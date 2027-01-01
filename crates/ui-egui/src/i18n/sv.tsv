@@ -4108,6 +4108,8 @@ curves	Smooth	Jämna ut
 	Pasted the copy kept in Local Raster: the clipboard holds no image	Klistrade in kopian som Local Raster har kvar: urklipp innehåller ingen bild
 	Pasted the copy kept in Local Raster: the clipboard couldn't be read	Klistrade in kopian som Local Raster har kvar: urklipp kunde inte läsas
 	Pasted what was cut earlier: the clipboard holds no image	Klistrade in det som klipptes ut tidigare: urklipp innehåller ingen bild
+	Pasted what was cut earlier, not the image on the clipboard	Klistrade in det som klipptes ut tidigare, inte bilden i urklipp
+	Pasted the image on the clipboard, not the copy kept in Local Raster	Klistrade in bilden i urklipp, inte kopian som Local Raster har kvar
 	Kept in Local Raster only: the copy couldn't be put on the system clipboard	Finns bara kvar i Local Raster: kopian kunde inte läggas i systemets urklipp
 	Number Of Levels	Antal nivåer
 	Numbers	Siffror
