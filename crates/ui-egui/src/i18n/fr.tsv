@@ -4021,6 +4021,7 @@ smartSvg	AI/PDF/EPS contents will be edited as SVG. Saving replaces the embedded
 	Nothing to Redo	Rien à rétablir
 	Nothing to Undo	Rien à annuler
 	Nothing to paste: the clipboard holds no image	Rien à coller : le presse-papiers ne contient aucune image
+	Pasted the copy kept in Local Raster: the clipboard holds no image	Copie conservée dans Local Raster collée : le presse-papiers ne contient aucune image
 	Number Of Levels	Nombre de niveaux
 	Numbers	Nombres
 	Ocean Ripple	Ondulation océanique

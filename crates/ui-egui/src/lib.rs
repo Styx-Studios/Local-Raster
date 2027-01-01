@@ -599,6 +599,9 @@ pub struct LocalRasterApp {
     /// The session copy, if any, need not track the OS clipboard. An older OS signature is kept
     /// to recognize unchanged system contents when exporting a newer copy failed or was disabled.
     clip_unmirrored: bool,
+    /// The last read found no image on the OS clipboard, and the session copy stayed because it was
+    /// never mirrored there: a paste of it says so, as it may be older than what was copied since.
+    clip_kept: bool,
     /// The session clipboard currently holds an image imported from the OS clipboard: it has no
     /// original position, so Paste centres it (see `menus` "edit.paste").
     pub(crate) clip_external: bool,

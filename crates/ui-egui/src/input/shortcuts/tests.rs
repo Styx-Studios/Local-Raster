@@ -347,15 +347,13 @@ fn clipboard_events_become_pixel_shortcuts_outside_text() {
     let mut r = raw(vec![egui::Event::Copy, egui::Event::Cut], cmd_shift);
     clipboard_keys(&ctx, false, &mut r);
     assert_eq!(keys(&r), vec![(Key::C, true, true), (Key::X, true, true)]);
-    // A text paste becomes ⌘V; its key release then adds nothing.
-    let up = egui::Event::Key { key: Key::V, physical_key: None, pressed: false, repeat: false, modifiers: Modifiers::COMMAND };
-    let mut r = raw(vec![egui::Event::Paste("x".into()), up.clone()], Modifiers::COMMAND);
-    clipboard_keys(&ctx, false, &mut r);
-    assert_eq!(keys(&r), vec![(Key::V, true, false), (Key::V, false, false)]);
-    // An image on the clipboard: egui-winit sends only the release. It still pastes.
-    let mut r = raw(vec![up.clone()], Modifiers::COMMAND);
-    clipboard_keys(&ctx, false, &mut r);
-    assert_eq!(keys(&r), vec![(Key::V, true, false), (Key::V, false, false)]);
+    // A text or an image paste becomes ⌘V. Its key never comes, press or release.
+    let image = egui::Event::PasteImage(std::sync::Arc::new(egui::ColorImage::filled([1, 1], egui::Color32::BLACK)));
+    for paste in [egui::Event::Paste("x".into()), image] {
+        let mut r = raw(vec![paste], Modifiers::COMMAND);
+        clipboard_keys(&ctx, false, &mut r);
+        assert_eq!(keys(&r), vec![(Key::V, true, false)]);
+    }
     // In a text field the events stay text clipboard events.
     let mut r = raw(vec![egui::Event::Paste("x".into())], Modifiers::COMMAND);
     clipboard_keys(&ctx, true, &mut r);
@@ -408,49 +406,64 @@ fn menu_key_equivalents_reach_a_text_field_as_clipboard_events() {
 fn each_paste_key_is_one_press() {
     let ctx = egui::Context::default();
     let key = |key, pressed, modifiers| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers };
-    let presses = |events: Vec<egui::Event>| {
+    let presses = |typing, events: Vec<egui::Event>| {
         let mut r = egui::RawInput { events, ..Default::default() };
-        clipboard_keys(&ctx, false, &mut r);
-        r.events.iter().filter(|e| matches!(e, egui::Event::Key { key: Key::V, pressed: true, .. })).count()
-    };
-    // A ⌘V press that reached us (the Mac menu's key equivalent), then its release.
-    assert_eq!(presses(vec![key(Key::V, true, Modifiers::COMMAND)]), 1);
-    assert_eq!(presses(vec![key(Key::V, false, Modifiers::COMMAND)]), 0, "the release of a press doesn't paste again");
-    // A text paste whose V is released after ⌘: the next image paste still pastes.
-    assert_eq!(presses(vec![egui::Event::Paste("x".into())]), 1);
-    assert_eq!(presses(vec![egui::Event::ModifiersChanged(Modifiers::NONE), key(Key::V, false, Modifiers::NONE)]), 0);
-    assert_eq!(presses(vec![egui::Event::ModifiersChanged(Modifiers::COMMAND), key(Key::V, false, Modifiers::COMMAND)]), 1, "image paste");
-}
-
-/// #6329: with an image on the clipboard egui-winit swallows the ⌘V press and sends only the V
-/// release, which carries no ⌘ when ⌘ was let go first: that release still pastes, once. A V
-/// pressed and released on its own (the Move tool) never pastes.
-#[test]
-fn an_image_paste_released_after_command_still_pastes() {
-    let key = |key, pressed, modifiers| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers };
-    let pastes = |ctx: &egui::Context, events: Vec<egui::Event>| {
-        let mut r = egui::RawInput { events, ..Default::default() };
-        clipboard_keys(ctx, false, &mut r);
+        clipboard_keys(&ctx, typing, &mut r);
         r.events.iter().filter(|e| matches!(e, egui::Event::Key { key: Key::V, pressed: true, modifiers, .. } if modifiers.command)).count()
     };
-    let none = Modifiers::NONE;
-    // ⌘ down, (the swallowed V press,) ⌘ up, V up: in one frame or over several.
-    let ctx = egui::Context::default();
-    assert_eq!(pastes(&ctx, vec![egui::Event::ModifiersChanged(Modifiers::COMMAND), egui::Event::ModifiersChanged(none), key(Key::V, false, none)]), 1);
-    assert_eq!(pastes(&ctx, vec![egui::Event::ModifiersChanged(Modifiers::COMMAND)]), 0);
-    assert_eq!(pastes(&ctx, vec![egui::Event::ModifiersChanged(none)]), 0);
-    assert_eq!(pastes(&ctx, vec![key(Key::V, false, none)]), 1, "released after ⌘");
-    // Once: another lone release without ⌘ held again doesn't paste again.
-    assert_eq!(pastes(&ctx, vec![key(Key::V, false, none)]), 0);
-    // A plain V tap after ⌘ was used is the Move tool, not a paste.
-    let ctx = egui::Context::default();
-    assert_eq!(pastes(&ctx, vec![egui::Event::ModifiersChanged(Modifiers::COMMAND), egui::Event::ModifiersChanged(none)]), 0);
-    assert_eq!(pastes(&ctx, vec![key(Key::V, true, none), key(Key::V, false, none)]), 0);
-    // Without ⌘ at all, a lone V release is nothing.
-    let ctx = egui::Context::default();
-    assert_eq!(pastes(&ctx, vec![key(Key::V, false, none)]), 0);
-    // Released with ⌘ still held it pastes as before.
-    assert_eq!(pastes(&ctx, vec![egui::Event::ModifiersChanged(Modifiers::COMMAND), key(Key::V, false, Modifiers::COMMAND)]), 1);
+    let (cmd, none) = (Modifiers::COMMAND, Modifiers::NONE);
+    // Nothing egui has an event for on the clipboard, or the Mac menu's key equivalent: the key comes,
+    // and repeats while it is held.
+    assert_eq!(presses(false, vec![key(Key::V, true, cmd)]), 1);
+    assert_eq!(presses(false, vec![key(Key::V, true, cmd), key(Key::V, true, cmd)]), 0, "held");
+    assert_eq!(presses(false, vec![key(Key::V, false, cmd)]), 0, "the release of a press doesn't paste again");
+    assert_eq!(presses(false, vec![key(Key::V, true, cmd)]), 1, "the next one does");
+    // ⌘ up first: V repeats alone, and ⌘ down again with V still held is no new paste.
+    let alone = vec![egui::Event::ModifiersChanged(none), key(Key::V, true, none), egui::Event::ModifiersChanged(cmd), key(Key::V, true, cmd)];
+    assert_eq!(presses(false, alone), 0);
+    assert_eq!(presses(false, vec![egui::Event::ModifiersChanged(none), key(Key::V, false, none)]), 0);
+    // After a text paste, whose release never comes, the key is a press of its own.
+    assert_eq!(presses(false, vec![egui::Event::Paste("x".into())]), 1);
+    assert_eq!(presses(false, vec![key(Key::V, true, cmd)]), 1);
+    // The window lost the keyboard with the key down: its release went elsewhere.
+    assert_eq!(presses(false, vec![egui::Event::WindowFocused(false)]), 0);
+    assert_eq!(presses(false, vec![key(Key::V, true, cmd), key(Key::V, false, cmd)]), 1);
+}
+
+/// ⌘V in a text field with no text to paste, and the field gives the keyboard up before the key does:
+/// neither its repeats nor its release paste into the document.
+#[test]
+fn a_paste_key_pressed_in_a_text_field_never_pastes_into_the_document() {
+    let key = |pressed| egui::Event::Key { key: Key::V, physical_key: None, pressed, repeat: false, modifiers: Modifiers::COMMAND };
+    for after in [vec![key(false)], vec![key(true), key(false)]] {
+        let ctx = egui::Context::default();
+        let mut r = egui::RawInput { events: vec![egui::Event::ModifiersChanged(Modifiers::COMMAND), key(true)], ..Default::default() };
+        clipboard_keys(&ctx, true, &mut r);
+        let mut r = egui::RawInput { events: after, ..Default::default() };
+        clipboard_keys(&ctx, false, &mut r);
+        assert!(!r.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. })), "{:?}", r.events);
+    }
+}
+
+/// Shift+Insert with no text or image on the clipboard comes as its key, like ⌘V: ⌘V from press to
+/// release, so no key is left down. So does the Paste key.
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[test]
+fn the_other_paste_keys_are_command_v_from_press_to_release() {
+    for (paste, held) in [(Key::Insert, Modifiers::SHIFT), (Key::Paste, Modifiers::NONE)] {
+        let ctx = egui::Context::default();
+        let key = |pressed| egui::Event::Key { key: paste, physical_key: None, pressed, repeat: false, modifiers: held };
+        let mut r = egui::RawInput { events: vec![key(true), key(true), key(false)], ..Default::default() };
+        clipboard_keys(&ctx, false, &mut r);
+        assert!(
+            matches!(
+                r.events.as_slice(),
+                [egui::Event::Key { key: Key::V, pressed: true, modifiers, .. }, egui::Event::Key { key: Key::V, pressed: false, .. }] if modifiers.command
+            ),
+            "{paste:?}: {:?}",
+            r.events
+        );
+    }
 }
 
 /// #2638: on the web one ⌘V brings its key press and the browser's paste event; that is one paste.

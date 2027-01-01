@@ -4116,6 +4116,7 @@ curves	Smooth	Vloeiend maken
 	Local Raster can't reach the system clipboard in this session. On Wayland, a Flatpak sandbox hides the protocol that images from other apps are read through.	Local Raster heeft in deze sessie geen toegang tot het systeemklembord. Onder Wayland verbergt een Flatpak-sandbox het protocol waarmee afbeeldingen uit andere apps worden gelezen.
 	To paste from other apps, start Local Raster under XWayland: `{command}`	Om vanuit andere apps te plakken, start je Local Raster onder XWayland: `{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	Niets om te plakken: Local Raster kan het systeemklembord hier niet lezen
+	Pasted the copy kept in Local Raster: the clipboard holds no image	De in Local Raster bewaarde kopie is geplakt: het klembord bevat geen afbeelding
 	Delete this set	Deze set verwijderen
 	New Set…	Nieuwe set…
 	Local Raster Defaults	Local Raster-standaard

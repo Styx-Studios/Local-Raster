@@ -4119,6 +4119,7 @@ smartSvg	AI/PDF/EPS contents will be edited as SVG. Saving replaces the embedded
 	Nothing to Redo	Нечего повторить
 	Nothing to Undo	Нечего отменить
 	Nothing to paste: the clipboard holds no image	Нечего вставлять: в буфере обмена нет изображения
+	Pasted the copy kept in Local Raster: the clipboard holds no image	Вставлена копия, сохранённая в Local Raster: в буфере обмена нет изображения
 	Number Of Levels	Число уровней
 	Numbers	Числа
 	Ocean Ripple	Океанские волны

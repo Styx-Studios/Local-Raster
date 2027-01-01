@@ -3974,6 +3974,7 @@ navigator	Zoom	Zvětšení
 	Local Raster can't reach the system clipboard in this session. On Wayland, a Flatpak sandbox hides the protocol that images from other apps are read through.	Local Raster v této relaci nemá přístup k systémové schránce. Na Waylandu sandbox Flatpaku skrývá protokol, přes který se čtou obrázky z jiných aplikací.
 	To paste from other apps, start Local Raster under XWayland: `{command}`	Chcete-li vkládat z jiných aplikací, spusťte Local Raster pod XWaylandem: `{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	Není co vložit: Local Raster zde nemůže číst systémovou schránku
+	Pasted the copy kept in Local Raster: the clipboard holds no image	Vložena kopie uložená v Local Raster: schránka neobsahuje obraz
 	Delete this set	Smazat tuto sadu
 	New Set…	Nová sada…
 	Local Raster Defaults	Výchozí Local Raster

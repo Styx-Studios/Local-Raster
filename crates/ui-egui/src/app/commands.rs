@@ -84,7 +84,8 @@ impl LocalRasterApp {
         }
         let t0 = gpu_canvas::now_ms();
         // The OS clipboard is read only on an explicit paste, never in the background (privacy, CPU).
-        if matches!(id, "edit.paste" | "edit.pasteSpecial.pasteInPlace" | "file.newFromClipboard") {
+        let pastes = matches!(id, "edit.paste" | "edit.pasteSpecial.pasteInPlace" | "file.newFromClipboard");
+        if pastes {
             if !clip_read {
                 self.import_os_clipboard()?;
             }
@@ -146,6 +147,10 @@ impl LocalRasterApp {
                     // A canvas-size change (crop, Canvas Size, Image Size, rotation) dropped Color
                     // Sampler points that fell outside the new canvas (#1046).
                     self.ui.status = crate::i18n::trn(crate::i18n::current(), removed as u64, "{n} sample point removed", "{n} sample points removed");
+                    self.ui.status_error = false;
+                }
+                if pastes && self.clip_kept {
+                    self.ui.status = tl!("Pasted the copy kept in Local Raster: the clipboard holds no image").into();
                     self.ui.status_error = false;
                 }
             }

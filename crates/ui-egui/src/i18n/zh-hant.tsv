@@ -2979,6 +2979,7 @@ curves	Smooth	平滑
 	Local Raster can't reach the system clipboard in this session. On Wayland, a Flatpak sandbox hides the protocol that images from other apps are read through.	Local Raster 在此工作階段中無法存取系統剪貼簿。在 Wayland 上，Flatpak 沙盒會隱藏讀取其他應用程式影像所用的協定。
 	To paste from other apps, start Local Raster under XWayland: `{command}`	若要從其他應用程式貼上，請在 XWayland 下啟動 Local Raster：`{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	沒有可貼上的內容：Local Raster 在此無法讀取系統剪貼簿
+	Pasted the copy kept in Local Raster: the clipboard holds no image	已貼上 Local Raster 中保留的副本：剪貼簿中沒有影像
 	Delete this set	刪除此組合
 	New Set…	新增組合…
 	Local Raster Defaults	Local Raster 預設值

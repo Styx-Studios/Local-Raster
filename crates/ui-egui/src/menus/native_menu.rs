@@ -665,8 +665,8 @@ impl NativeMenu {
     ///
     /// AppKit takes only the key-down: winit still delivers the key-up (it forwards key-ups while
     /// ⌘ is held). So a key equivalent adds just its press, ahead of its key-up when that is
-    /// already queued. A second, made-up release made ⌘V paste three times (#1638): a ⌘V release
-    /// without a press is how an image paste reaches us (see [`crate::shortcuts::clipboard_keys`]).
+    /// already queued. A second, made-up release made ⌘V paste three times (#1638). The key-up also
+    /// ends the press for [`crate::shortcuts::clipboard_keys`], which drops the repeats before it.
     pub fn raw_input(&mut self, raw: &mut egui::RawInput) {
         for e in self.backend.drain() {
             match e {

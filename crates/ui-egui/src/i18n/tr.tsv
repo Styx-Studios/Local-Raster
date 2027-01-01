@@ -4056,6 +4056,7 @@ cameraData	Lens	Lens
 	Local Raster can't reach the system clipboard in this session. On Wayland, a Flatpak sandbox hides the protocol that images from other apps are read through.	Local Raster bu oturumda sistem panosuna erişemiyor. Wayland'de Flatpak korumalı alanı, diğer uygulamalardaki görüntülerin okunduğu protokolü gizler.
 	To paste from other apps, start Local Raster under XWayland: `{command}`	Diğer uygulamalardan yapıştırmak için Local Raster'ı XWayland altında başlatın: `{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	Yapıştırılacak bir şey yok: Local Raster burada sistem panosunu okuyamıyor
+	Pasted the copy kept in Local Raster: the clipboard holds no image	Local Raster'da tutulan kopya yapıştırıldı: panoda görüntü yok
 	Delete this set	Bu Kümeyi Sil
 	New Set…	Yeni Küme…
 	Local Raster Defaults	Local Raster Varsayılanları

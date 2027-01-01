@@ -36,6 +36,7 @@ impl LocalRasterApp {
     /// it is dropped rather than pasted. Unexported internal copies survive unavailable or empty
     /// system clipboards.
     pub(crate) fn import_os_clipboard(&mut self) -> Result<bool, String> {
+        self.clip_kept = false;
         let Some(get) = self.services.clipboard_get_image.as_mut() else { return Ok(false) };
         // A read failure says nothing about the clipboard contents. Keep our editable copy and
         // its signature rather than treating the failure as an empty image.
@@ -64,6 +65,7 @@ impl LocalRasterApp {
                 self.clip_external = false;
                 self.clip_unmirrored = true;
             }
+            self.clip_kept = self.session.clipboard.is_some();
             return Ok(false);
         };
         let sig = clip_signature(w, h, &bytes);

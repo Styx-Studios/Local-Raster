@@ -600,3 +600,4 @@ cameraRaw	Yellow	पीला
 	Wait for the work in progress to finish first; the update restarts the app.	पहले चल रहे काम के पूरा होने की प्रतीक्षा करें; अपडेट ऐप को फिर से शुरू करता है।
 	The strokes to remove were not applied: {error}	हटाए जाने वाले स्ट्रोक लागू नहीं हुए: {error}
 	they were drawn on another layer or channel than the one selected now	वे अभी चुनी गई लेयर या चैनल के बजाय किसी दूसरी लेयर या चैनल पर बनाए गए थे
+	Pasted the copy kept in Local Raster: the clipboard holds no image	Local Raster में रखी कॉपी पेस्ट की गई: क्लिपबोर्ड पर कोई इमेज नहीं है

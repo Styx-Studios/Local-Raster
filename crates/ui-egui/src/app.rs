@@ -150,6 +150,7 @@ impl LocalRasterApp {
             os_clip_sig: None,
             clip_unmirrored: true,
             clip_external: false,
+            clip_kept: false,
             clip_read_for_paste: false,
             smart_svg: Default::default(),
             transform_preview: None,
@@ -292,3 +293,5 @@ impl eframe::App for LocalRasterApp {
 
 #[cfg(test)]
 mod clipboard_tests;
+#[cfg(test)]
+mod paste_key_tests;

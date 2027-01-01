@@ -3372,6 +3372,7 @@ curves	Smooth	تنعيم
 	Local Raster can't reach the system clipboard in this session. On Wayland, a Flatpak sandbox hides the protocol that images from other apps are read through.	لا يستطيع Local Raster الوصول إلى حافظة النظام في هذه الجلسة. على Wayland، يُخفي صندوق الحماية Flatpak البروتوكول الذي تُقرأ عبره الصور من التطبيقات الأخرى.
 	To paste from other apps, start Local Raster under XWayland: `{command}`	للصق من التطبيقات الأخرى، شغّل Local Raster ضمن XWayland: `{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	لا يوجد شيء للصق: لا يستطيع Local Raster قراءة حافظة النظام هنا
+	Pasted the copy kept in Local Raster: the clipboard holds no image	تم لصق النسخة المحفوظة في Local Raster: لا تحتوي الحافظة على أي صورة
 	Delete this set	حذف هذه المجموعة
 	New Set…	مجموعة جديدة…
 	Local Raster Defaults	الإعدادات الافتراضية لـ Local Raster

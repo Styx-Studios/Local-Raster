@@ -4269,6 +4269,7 @@ navigator	Zoom	Zoom
 	Local Raster can't reach the system clipboard in this session. On Wayland, a Flatpak sandbox hides the protocol that images from other apps are read through.	Local Raster no puede acceder al portapapeles del sistema en esta sesión. En Wayland, el entorno aislado de Flatpak oculta el protocolo con el que se leen las imágenes de otras aplicaciones.
 	To paste from other apps, start Local Raster under XWayland: `{command}`	Para pegar desde otras aplicaciones, inicia Local Raster en XWayland: `{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	Nada que pegar: Local Raster no puede leer aquí el portapapeles del sistema
+	Pasted the copy kept in Local Raster: the clipboard holds no image	Se ha pegado la copia guardada en Local Raster: el portapapeles no contiene ninguna imagen
 	Delete this set	Eliminar este conjunto
 	New Set…	Nuevo conjunto…
 	Local Raster Defaults	Valores por defecto de Local Raster

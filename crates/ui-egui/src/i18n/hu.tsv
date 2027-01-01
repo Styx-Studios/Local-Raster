@@ -4248,6 +4248,7 @@ cameraRaw	Yellow	Sárga
 	Local Raster can't reach the system clipboard in this session. On Wayland, a Flatpak sandbox hides the protocol that images from other apps are read through.	A Local Raster ebben a munkamenetben nem fér hozzá a rendszer vágólapjához. Waylanden a Flatpak homokozó elrejti azt a protokollt, amelyen keresztül más alkalmazások képei olvashatók.
 	To paste from other apps, start Local Raster under XWayland: `{command}`	Ha más alkalmazásokból szeretne beilleszteni, indítsa a Local Rasterot XWayland alatt: `{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	Nincs mit beilleszteni: a Local Raster itt nem tudja olvasni a rendszer vágólapját
+	Pasted the copy kept in Local Raster: the clipboard holds no image	A Local Rasterben megőrzött másolat beillesztve: a vágólapon nincs kép
 	Delete this set	Készlet törlése
 	New Set…	Új készlet…
 	Local Raster Defaults	Local Raster alapértelmezések

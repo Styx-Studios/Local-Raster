@@ -4319,6 +4319,7 @@ smartSvg	AI/PDF/EPS contents will be edited as SVG. Saving replaces the embedded
 	The canvas is shown as sRGB. Choose a monitor profile in Edit › Color Settings.	A tela de pintura é exibida como sRGB. Escolha um perfil de monitor em Editar › Configurações de cores.
 	The canvas on {display} is shown as sRGB. Choose a monitor profile in Edit › Color Settings.	A tela de pintura em {display} é exibida como sRGB. Escolha um perfil de monitor em Editar › Configurações de cores.
 	Nothing to paste: the clipboard holds no image	Nada para colar: a área de transferência não contém imagem
+	Pasted the copy kept in Local Raster: the clipboard holds no image	Colada a cópia guardada no Local Raster: a área de transferência não contém imagem
 	Opened {url}	Aberto: {url}
 	Preferences saved	Preferências salvas
 	Preferences were reset: {error}	As preferências foram redefinidas: {error}

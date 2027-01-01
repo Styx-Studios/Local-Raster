@@ -3375,6 +3375,7 @@ curves	Smooth	Glätten
 	Local Raster can't reach the system clipboard in this session. On Wayland, a Flatpak sandbox hides the protocol that images from other apps are read through.	Local Raster kann in dieser Sitzung nicht auf die Systemzwischenablage zugreifen. Unter Wayland verbirgt eine Flatpak-Sandbox das Protokoll, über das Bilder aus anderen Apps gelesen werden.
 	To paste from other apps, start Local Raster under XWayland: `{command}`	Um aus anderen Apps einzufügen, starte Local Raster unter XWayland: `{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	Nichts einzufügen: Local Raster kann die Systemzwischenablage hier nicht lesen
+	Pasted the copy kept in Local Raster: the clipboard holds no image	Die in Local Raster behaltene Kopie wurde eingefügt: Die Zwischenablage enthält kein Bild
 	Delete this set	Diesen Satz löschen
 	New Set…	Neuer Satz…
 	Local Raster Defaults	Local Raster-Standard

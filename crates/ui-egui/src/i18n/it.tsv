@@ -4480,6 +4480,7 @@ shape	Appearance	Aspetto
 	Local Raster can't reach the system clipboard in this session. On Wayland, a Flatpak sandbox hides the protocol that images from other apps are read through.	Local Raster non può accedere agli appunti di sistema in questa sessione. Su Wayland, la sandbox di Flatpak nasconde il protocollo con cui vengono lette le immagini delle altre app.
 	To paste from other apps, start Local Raster under XWayland: `{command}`	Per incollare da altre app, avvia Local Raster in XWayland: `{command}`
 	Nothing to paste: Local Raster can't read the system clipboard here	Niente da incollare: qui Local Raster non può leggere gli appunti di sistema
+	Pasted the copy kept in Local Raster: the clipboard holds no image	Incollata la copia conservata in Local Raster: gli appunti non contengono un'immagine
 	Delete this set	Elimina questo set
 	New Set…	Nuovo set…
 	Local Raster Defaults	Predefiniti di Local Raster
