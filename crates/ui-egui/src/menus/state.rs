@@ -89,8 +89,7 @@ pub fn is_enabled(app: &LocalRasterApp, id: &str) -> bool {
         "edit.paste" | "file.newFromClipboard" => app.session.is_enabled(id) || app.services.clipboard_get_image.is_some(),
         "edit.pasteSpecial.pasteInPlace" => app.session.is_enabled(id) || (app.services.clipboard_get_image.is_some() && app.session.active().is_some()),
         "edit.pasteSpecial.pasteInto" | "edit.pasteSpecial.pasteOutside" => {
-            app.session.is_enabled(id)
-                || (app.services.clipboard_get_image.is_some() && app.session.active().is_some_and(|st| st.doc.selection.is_some()))
+            app.session.is_enabled(id) || (app.services.clipboard_get_image.is_some() && app.session.active().is_some_and(|st| st.doc.selection.is_some()))
         }
         "select.selectAndMask" => app.session.is_enabled("select.refineEdge"),
         "type.editText" => app
