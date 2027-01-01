@@ -146,8 +146,8 @@ fn main() {
         .iter()
         .filter_map(|e| if let egui::Event::Key { key, pressed, modifiers, .. } = e { Some((*key, *pressed, modifiers.command)) } else { None })
         .collect();
-    // AppKit took only the key-down; winit delivers the key-up itself (#1638).
-    assert_eq!(keys, [(egui::Key::R, true, true)], "the key press");
+    // egui-winit drops the key-up of a key-down AppKit took, so the menu adds the release too.
+    assert_eq!(keys, [(egui::Key::R, true, true), (egui::Key::R, false, true)], "the key press and its release");
     frame(&mut app, raw);
     let ran: Vec<String> = localraster_ui_egui::shortcut_dispatch::take_log(&ctx).into_iter().map(|(id, _)| id).collect();
     assert_eq!(ran, ["view.rulers"], "⌘R ran Rulers, whichever ⌘R item AppKit matched");

@@ -663,22 +663,15 @@ impl NativeMenu {
     /// Before egui sees this frame's input: key equivalents become the key presses they were,
     /// and clicks wait for [`NativeMenu::run`].
     ///
-    /// AppKit takes only the key-down: winit still delivers the key-up (it forwards key-ups while
-    /// ⌘ is held). So a key equivalent adds just its press, ahead of its key-up when that is
-    /// already queued. A second, made-up release made ⌘V paste three times (#1638). The key-up also
-    /// ends the press for [`crate::shortcuts::clipboard_keys`], which drops the repeats before it.
+    /// AppKit takes only the key-down. winit still delivers the key-up, but egui-winit drops it: it
+    /// releases only the keys whose press it saw. So a key equivalent adds its press and its release
+    /// together; without the release the key stays down for egui, and the next ⌘V is a repeat of this
+    /// one for [`crate::shortcuts::clipboard_keys`]. A release never pastes (#1638).
     pub fn raw_input(&mut self, raw: &mut egui::RawInput) {
         for e in self.backend.drain() {
             match e {
                 Event::Key(chord) => {
-                    if let Some(press @ egui::Event::Key { key: pressed_key, .. }) = chord.key_event(true) {
-                        let at = raw
-                            .events
-                            .iter()
-                            .position(|e| matches!(e, egui::Event::Key { key, pressed: false, .. } if *key == pressed_key))
-                            .unwrap_or(raw.events.len());
-                        raw.events.insert(at, press);
-                    }
+                    raw.events.extend([true, false].into_iter().filter_map(|pressed| chord.key_event(pressed)));
                 }
                 Event::Click(id) => self.clicks.push(id),
             }

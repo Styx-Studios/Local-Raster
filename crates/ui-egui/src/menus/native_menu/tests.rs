@@ -236,7 +236,8 @@ fn key_equivalents_run_through_the_normal_shortcut_path() {
     if let Some(m) = app.services.native_menu.as_mut() {
         m.raw_input(&mut raw);
     }
-    assert_eq!(raw.events.len(), 1, "the press: winit delivers the release");
+    let pressed: Vec<bool> = raw.events.iter().filter_map(|e| if let egui::Event::Key { pressed, .. } = e { Some(*pressed) } else { None }).collect();
+    assert_eq!(pressed, [true, false], "the press and its release, which egui-winit never sends");
     frame(&ctx, raw, |ui| {
         run(&mut app, ui.ctx());
         crate::shortcuts::handle(&mut app, ui.ctx());
@@ -249,10 +250,9 @@ fn key_equivalents_run_through_the_normal_shortcut_path() {
     assert_eq!(synced.borrow().len(), 1);
 }
 
-/// #1638: ⌘V through the Mac menu pasted three layers. AppKit takes the key-down for Edit ›
-/// Paste's key equivalent, but winit still delivers the key-up (it forwards key-ups while ⌘ is
-/// held). The menu's press plus that real release must paste once, whether the release
-/// arrives in a later frame or already sits in the same input as the menu event.
+/// #1638: ⌘V through the Mac menu pasted three layers, as a key-up pasted too. egui-winit drops the
+/// key-up of a press it never saw, but if one came it must not paste again, whether it arrives in a
+/// later frame or already sits in the same input as the menu event.
 #[test]
 fn a_paste_key_equivalent_pastes_once() {
     let release = || egui::Event::Key { key: Key::V, physical_key: Some(Key::V), pressed: false, repeat: false, modifiers: Modifiers::COMMAND };
@@ -282,6 +282,33 @@ fn a_paste_key_equivalent_pastes_once() {
         }
         step(&mut app, vec![egui::Event::ModifiersChanged(Modifiers::NONE)]);
         assert_eq!(layers(&app), before + 1, "one ⌘V pastes one layer (key-up in the same frame: {same_frame})");
+    }
+}
+
+/// AppKit takes every key-down of ⌘V while Edit › Paste is enabled, and no key-up reaches the app for
+/// them: each is a paste, in frames of their own or both in the frame after a slow one.
+#[test]
+fn every_paste_key_equivalent_pastes() {
+    for same_frame in [false, true] {
+        let mut app = app(true);
+        let ctx = egui::Context::default();
+        app.run("select.rect", json!({"x": 0, "y": 0, "width": 8, "height": 4})).unwrap();
+        app.run("edit.copy", json!({})).unwrap();
+        let layers = |app: &LocalRasterApp| app.session.active().unwrap().doc.layer_count();
+        let before = layers(&app);
+        let paste = || Event::Key(Chord::parse("Cmd+V").unwrap());
+        let frames = if same_frame { vec![vec![paste(), paste()]] } else { vec![vec![paste()], vec![paste()]] };
+        for events in frames {
+            app.services.native_menu = Some(NativeMenu::new(Box::new(Fake { synced: Default::default(), events })));
+            let mut raw = egui::RawInput { events: vec![egui::Event::ModifiersChanged(Modifiers::COMMAND)], ..Default::default() };
+            eframe::App::raw_input_hook(&mut app, &ctx, &mut raw);
+            frame(&ctx, raw, |ui| {
+                run(&mut app, ui.ctx());
+                crate::shortcuts::handle(&mut app, ui.ctx());
+            });
+            assert!(!ctx.input(|i| i.key_down(Key::V)), "V is not left down");
+        }
+        assert_eq!(layers(&app), before + 2, "two ⌘V, two layers (in the same frame: {same_frame})");
     }
 }
 
