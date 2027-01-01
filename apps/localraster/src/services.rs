@@ -514,6 +514,18 @@ fn guarded_clipboard_set(mut write: impl FnMut(u32, u32, &[u8]) -> Result<(), St
     Box::new(move |w: u32, h: u32, px: &[u8]| crate::crash_guard::guard("Copy", || write(w, h, px)))
 }
 
+/// Windows numbers what the clipboard holds. Asking for the number doesn't open the clipboard, which
+/// another app may have open; it is 0, no number, without access to it.
+#[cfg(target_os = "windows")]
+fn clipboard_stamp() -> Option<localraster_ui_egui::ClipboardStampFn> {
+    Some(Box::new(|| clipboard_win::raw::seq_num().map(|number| u64::from(number.get()))))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn clipboard_stamp() -> Option<localraster_ui_egui::ClipboardStampFn> {
+    None
+}
+
 /// The pixels to paste when the clipboard holds copied files rather than an image (Copy in
 /// Files, Finder or Explorer puts paths on the clipboard, #338): the first file that decodes,
 /// upright, as RGBA8. Files that aren't images are skipped after reading only their header.
@@ -763,6 +775,7 @@ pub fn native(automation: Option<localraster_automation::AuthorizedWorkspace>, f
                 )
             })
         }),
+        clipboard_stamp: clipboard_stamp(),
         clipboard_unreadable: Some(Box::new(move || clip_unreadable.get())),
         load_prefs: Some(Box::new(move || std::fs::read_to_string(saved_prefs.as_deref()?).ok())),
         photoshop_shortcuts: Some(Box::new(|| crate::photoshop_settings::live_keyboard_shortcuts(&|k| std::env::var_os(k)))),
