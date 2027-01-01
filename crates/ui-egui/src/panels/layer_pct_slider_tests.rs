@@ -198,3 +198,26 @@ fn layer_rows_do_not_move_when_no_layer_is_selected() {
         assert_eq!(none, selected, "{theme:?}: the row moved with no layer selected");
     }
 }
+
+/// A percentage with more places than the field shows stays as it is when the field is only visited:
+/// Tab through it is no edit and no history step.
+#[test]
+fn tab_through_opacity_and_fill_keeps_the_exact_value() {
+    for (name, prop, value) in
+        [("Opacity", "opacity", (|l: &localraster_doc::Layer| l.opacity) as fn(&localraster_doc::Layer) -> f32), ("Fill", "fill", |l| l.fill_opacity)]
+    {
+        let mut h = harness();
+        let id = layer(&h).id.0;
+        h.state_mut().run("layer.setProps", json!({"layer": id, prop: 1.0 / 3.0})).unwrap();
+        h.run_steps(3);
+        let (exact, before) = (value(&layer(&h)), steps(&h));
+        assert!((exact - 1.0 / 3.0).abs() < 1e-6, "{name}: {exact}");
+        let number = by_role(&h, name, Role::SpinButton).unwrap_or_else(|| panic!("{name}: no number"));
+        click(&mut h, number.left_center() + vec2(8.0, 0.0));
+        assert!(h.ctx.text_edit_focused(), "{name}: the click opens the number");
+        h.key_press(egui::Key::Tab);
+        h.run_steps(3);
+        assert_eq!(value(&layer(&h)), exact, "{name}: the shown value replaced the exact one");
+        assert_eq!(steps(&h), before, "{name}: a visit is no history step");
+    }
+}

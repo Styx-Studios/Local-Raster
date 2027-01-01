@@ -39,9 +39,8 @@ pub fn transform_params(layer: u64, b: [f64; 4], w: Option<f32>, h: Option<f32>,
 
 /// The smallest W/H change, in px, that counts as an edit. A pixel frame is whole pixels: under
 /// half a pixel is noise. A shape's path is fractional and is scaled to exactly the typed size,
-/// so anything past the field's own rounding (half its last shown decimal) is an edit: 400.25 px
-/// typed as 400 applies, while focusing and leaving the field (which re-reads its rounded text)
-/// doesn't.
+/// so anything past half the field's last shown decimal is an edit: 400.25 px typed as 400 applies.
+/// Focusing and leaving the field is none: it gives back the exact value it was given.
 fn edit_tolerance(layer: &Layer, u: LenUnit, extent: f64) -> f32 {
     match &layer.content {
         LayerContent::Shape(sh) if !sh.path.inverted => ((u.px(0.05, extent) - u.px(0.0, extent)).abs() as f32 + 1e-3).min(0.5),

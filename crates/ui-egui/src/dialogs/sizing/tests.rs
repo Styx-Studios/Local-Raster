@@ -335,3 +335,31 @@ fn sizing_dialogs_open_on_width_selected() {
         assert_eq!(h.state().session.active().unwrap().doc.size.width, 50, "{command}");
     }
 }
+
+/// The dialogs open on Width and show centimeters to two places: 303 px at 300 ppi is 2.5654 cm,
+/// shown as 2.57, which is 304 px. Tab through every number and OK leave the document its size.
+#[test]
+fn tab_through_the_sizing_dialogs_keeps_the_exact_size() {
+    use egui::accesskit::Role;
+    use egui_kittest::{Harness, kittest::Queryable};
+    for (command, numbers) in [("image.imageSize", 3), ("image.canvasSize", 2)] {
+        let mut app = LocalRasterApp::new(localraster_engine::Session::new(), crate::Services::default());
+        app.session.execute("file.new", json!({"width": 303, "height": 310, "resolution": 300})).unwrap();
+        app.session.edit_prefs(|p| p.units_and_rulers.rulers = localraster_engine::prefs::Unit::Centimeters);
+        let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_ui_state(|ui, app| crate::dialogs::show(app, ui.ctx()), app);
+        LocalRasterApp::setup_context(&h.ctx, crate::theme::ThemeKind::ALL[0]);
+        let id = open(h.state_mut(), command).unwrap();
+        h.run_steps(3);
+        assert_eq!(h.query_all_by_role(Role::SpinButton).count(), numbers, "{command}");
+        let before = fields(&h);
+        for n in 0..numbers {
+            let focused = h.query_all_by_role(Role::SpinButton).position(|field| field.is_focused());
+            assert_eq!(focused, Some(n), "{command}: Tab goes from number to number");
+            h.key_press(egui::Key::Tab);
+            h.run_steps(3);
+        }
+        assert_eq!(fields(&h), before, "{command}: a visit changed a number");
+        crate::dialogs::confirm(h.state_mut(), id).unwrap();
+        assert_eq!(h.state().session.active().unwrap().doc.size, localraster_doc::Size::new(303, 310), "{command}");
+    }
+}
