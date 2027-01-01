@@ -7,10 +7,8 @@ fn clip_signature(w: u32, h: u32, px: &[u8]) -> u64 {
     let mut hasher = std::hash::DefaultHasher::new();
     hasher.write_u32(w);
     hasher.write_u32(h);
-    for p in px.chunks_exact(4) {
-        if let &[r, g, b, a] = p {
-            hasher.write_u32(if a == 0 { 0 } else { u32::from_le_bytes([r, g, b, a]) });
-        }
+    for p in px.as_chunks::<4>().0 {
+        hasher.write_u32(if p[3] == 0 { 0 } else { u32::from_le_bytes(*p) });
     }
     hasher.finish()
 }
