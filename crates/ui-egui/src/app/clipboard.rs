@@ -74,7 +74,8 @@ impl LocalRasterApp {
     /// same number. Once it no longer holds the image we mirrored or imported (text or a file was
     /// copied since), that image is stale: it is dropped rather than pasted. Two copies are pasted all
     /// the same, and [`Self::clip_note`] says so: one the OS clipboard never had, and what was cut and
-    /// not pasted yet, which could be lost.
+    /// not pasted yet, which could be lost. It also says so when an image takes the place of a copy the
+    /// OS clipboard never had and may be the older of the two.
     pub(crate) fn import_os_clipboard(&mut self) -> Result<bool, String> {
         self.clip_note = None;
         if self.services.clipboard_get_image.is_none() {
@@ -127,19 +128,20 @@ impl LocalRasterApp {
         };
         let sig = clip_signature(w, h, &bytes);
         let known = self.os_clip_sig == Some(sig) && self.session.clipboard.is_some();
-        // The session copy is newer than that image and never got there. The image was written again
-        // since: copied again, which makes it the last copy, or put back by a clipboard manager.
-        let written_again = known && self.clip_unmirrored && replaced;
-        if written_again && self.clip_cut {
+        // The session copy never got there, and nothing tells which is the last one. An image known from
+        // before it was written again since: copied again, or put back by a clipboard manager. Any other
+        // may have been there at the copy, unless the clipboard's number has changed.
+        let doubtful = self.clip_unmirrored && self.session.clipboard.is_some() && if known { replaced } else { !numbered };
+        if doubtful && self.clip_cut {
             self.clip_note = Some(tl!("Pasted what was cut earlier, not the image on the clipboard"));
             return Ok(false);
         }
-        if known && !written_again {
+        if known && !doubtful {
             // The image we put there or took from there, which a clipboard manager may have put back.
             self.clip_stamp = stamp;
             return Ok(false);
         }
-        self.clip_note = written_again.then(|| tl!("Pasted the image on the clipboard, not the copy kept in Local Raster"));
+        self.clip_note = doubtful.then(|| tl!("Pasted the image on the clipboard, not the copy kept in Local Raster"));
         let r = localraster_geom::Rect::new(0, 0, w as i32, h as i32);
         let mut surface = localraster_raster::Surface::from_interleaved(localraster_color::PixelFormat::RGBA8, r, &bytes);
         surface.prune();

@@ -291,6 +291,30 @@ fn a_cut_is_not_lost_to_an_older_image_written_again() {
     assert!(app.clip_external);
 }
 
+/// A copy that found the clipboard busy, where the system keeps no number: an image there may be older than
+/// it or newer. A cut comes first, as it is nowhere else, and the status bar says which one was pasted.
+#[test]
+fn without_a_number_an_image_met_after_a_refused_copy_is_not_pasted_silently() {
+    use std::sync::atomic::Ordering::SeqCst;
+    for id in ["edit.copy", "edit.cut", "edit.copyMerged"] {
+        let os = NumberedOs::new(false);
+        os.put(green(3, 2));
+        let mut app = os.app();
+        app.run("layer.new.layer", serde_json::json!({})).unwrap();
+        app.run("edit.fill", serde_json::json!({"color": "#0000ff"})).unwrap();
+        os.write_fails.store(true, SeqCst);
+        app.run(id, serde_json::json!({})).unwrap();
+        assert_eq!(app.ui.status, NOT_EXPORTED, "{id}");
+        if id == "edit.cut" {
+            assert_eq!(paste(&mut app).unwrap(), CUT_NOT_IMAGE);
+            assert!(!app.clip_external, "what was cut");
+        }
+        assert_eq!(paste(&mut app).unwrap(), IMAGE_NOT_COPY, "{id}");
+        assert!(app.clip_external, "{id}");
+        assert_eq!(paste(&mut app).unwrap(), "", "{id}: once it is the last copy there is nothing to add");
+    }
+}
+
 /// An image file copied in the file manager, edited in another program and saved: the clipboard still
 /// holds the same path, under the same number, and the paste takes the file as it is now.
 #[test]

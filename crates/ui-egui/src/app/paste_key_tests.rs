@@ -144,6 +144,50 @@ fn a_paste_with_nothing_to_paste_says_so_and_leaves_the_older_copy_out() {
     assert_eq!(h.state().ui.status, "Nothing to paste: the clipboard holds no image");
 }
 
+/// Another program has the clipboard open at ⌘C, ⌘X or ⇧⌘C: whichever way the command ran, the status bar
+/// says the copy stayed in the app, and the next ⌘V takes it, not the older image still on the clipboard.
+#[test]
+fn a_copy_refused_by_a_busy_clipboard_is_told_and_is_what_the_next_paste_takes() {
+    let shifted = Modifiers { shift: true, ..CMD };
+    for (id, name, mods, event) in
+        [("edit.copy", "Copy", CMD, Event::Copy), ("edit.cut", "Cut", CMD, Event::Cut), ("edit.copyMerged", "Copy Merged", shifted, Event::Copy)]
+    {
+        for way in ["shortcut", "menu", "search"] {
+            let what = format!("{id} from the {way}");
+            let os = Os::default();
+            *os.image.lock().unwrap() = red(3, 2);
+            let mut h = harness(&os);
+            h.state_mut().services.clipboard_set_image = Some(Box::new(|_, _, _| Err("the clipboard is busy".into())));
+            h.state_mut().services.clipboard_stamp = Some(Box::new(|| Some(1)));
+            h.state_mut().run("layer.new.layer", json!({})).unwrap();
+            h.state_mut().run("edit.fill", json!({"color": "#0000ff"})).unwrap();
+            h.run_steps(2);
+            let ctx = h.ctx.clone();
+            match way {
+                "shortcut" => send(&mut h, [Event::ModifiersChanged(mods), event.clone(), Event::ModifiersChanged(Modifiers::NONE)]),
+                "menu" => _ = crate::menus::invoke(h.state_mut(), &ctx, id, json!({})).unwrap(),
+                _ => {
+                    h.state_mut().ui.palette_open = true;
+                    h.run_steps(4);
+                    let enter = |pressed| Event::Key { key: Key::Enter, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+                    send(&mut h, [Event::Text(name.into()), enter(true), enter(false)]);
+                    assert_eq!(crate::palette::recent_ids(&ctx).first().map(String::as_str), Some(id), "{what}");
+                }
+            }
+            h.run_steps(4);
+            assert_eq!(h.state().ui.status, "Kept in Local Raster only: the copy couldn't be put on the system clipboard", "{what}");
+            let before = layers(&h);
+            for pasted in 1..=2 {
+                send(&mut h, held_paste(true, false));
+                assert_eq!(layers(&h), before + pasted, "{what}");
+                let clip = h.state().session.clipboard.as_ref().unwrap();
+                assert_eq!(clip.surface.rgba(10, 10), [0.0, 0.0, 1.0, 1.0], "{what}: paste {pasted} is the copy");
+            }
+            assert_eq!(os.reads.load(Ordering::SeqCst), 0, "{what}: nothing was copied since");
+        }
+    }
+}
+
 /// With Export Clipboard off the app's copy was never on the OS clipboard, so an empty one says
 /// nothing about it: it is pasted, and the status bar says where it came from.
 #[test]
